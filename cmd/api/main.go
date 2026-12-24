@@ -10,6 +10,7 @@ import (
 	"gameroo/internal/domains/game"
 	"gameroo/internal/domains/user"
 	"gameroo/internal/health"
+	"gameroo/internal/igdb"
 	"gameroo/internal/mailer"
 	"gameroo/internal/sessions"
 	"gameroo/internal/store"
@@ -147,6 +148,12 @@ func main() {
 	supervisor := worker.NewSupervisor(logger)
 	supervisor.Register(&httpService{srv: srv, logger: logger, shutdownTimeout: 10 * time.Second})
 	supervisor.Register(healthSvc)
+	if cfg.IGDB.Enabled() {
+		client := igdb.NewClient(cfg.IGDB, &http.Client{Timeout: 15 * time.Second})
+		supervisor.Register(game.NewDetailsSync(queries, client, logger.Named("game-details-sync")))
+	} else {
+		logger.Info("IGDB is not configured, so games have no covers and ratings")
+	}
 
 	if err := supervisor.Run(ctx); err != nil {
 		logger.Fatal("supervisor exited with error", zap.Error(err))

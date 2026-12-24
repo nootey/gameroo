@@ -47,6 +47,80 @@ func (_m *MockGameServiceInterface) EXPECT() *MockGameServiceInterface_Expecter 
 	return &MockGameServiceInterface_Expecter{mock: &_m.Mock}
 }
 
+// GetGame provides a mock function for the type MockGameServiceInterface
+func (_mock *MockGameServiceInterface) GetGame(ctx context.Context, userID int64, gameID int64) (*game.Details, error) {
+	ret := _mock.Called(ctx, userID, gameID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetGame")
+	}
+
+	var r0 *game.Details
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64) (*game.Details, error)); ok {
+		return returnFunc(ctx, userID, gameID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64) *game.Details); ok {
+		r0 = returnFunc(ctx, userID, gameID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*game.Details)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, int64) error); ok {
+		r1 = returnFunc(ctx, userID, gameID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockGameServiceInterface_GetGame_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetGame'
+type MockGameServiceInterface_GetGame_Call struct {
+	*mock.Call
+}
+
+// GetGame is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - gameID int64
+func (_e *MockGameServiceInterface_Expecter) GetGame(ctx any, userID any, gameID any) *MockGameServiceInterface_GetGame_Call {
+	return &MockGameServiceInterface_GetGame_Call{Call: _e.mock.On("GetGame", ctx, userID, gameID)}
+}
+
+func (_c *MockGameServiceInterface_GetGame_Call) Run(run func(ctx context.Context, userID int64, gameID int64)) *MockGameServiceInterface_GetGame_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGameServiceInterface_GetGame_Call) Return(details *game.Details, err error) *MockGameServiceInterface_GetGame_Call {
+	_c.Call.Return(details, err)
+	return _c
+}
+
+func (_c *MockGameServiceInterface_GetGame_Call) RunAndReturn(run func(ctx context.Context, userID int64, gameID int64) (*game.Details, error)) *MockGameServiceInterface_GetGame_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetStats provides a mock function for the type MockGameServiceInterface
 func (_mock *MockGameServiceInterface) GetStats(ctx context.Context, userID int64) (*game.StatsResponse, error) {
 	ret := _mock.Called(ctx, userID)

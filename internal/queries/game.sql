@@ -35,10 +35,12 @@ FROM (
 ) r;
 
 -- name: ListPlaythroughs :many
-SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label
+SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label,
+       d.cover_id
 FROM playthroughs p
 JOIN games g ON g.id = p.game_id
 LEFT JOIN games parent ON parent.id = g.parent_id
+LEFT JOIN game_details d ON d.game_id = g.id
 WHERE g.user_id = $1
 ORDER BY p.ended_on DESC, p.id DESC;
 
@@ -54,3 +56,66 @@ JOIN games g ON g.id = p.game_id
 WHERE g.user_id = $1
 GROUP BY 1, 2, 3, 4
 ORDER BY 1;
+
+-- name: GetGame :one
+SELECT g.id, g.name, g.parent_id, parent.name AS parent_name,
+       d.url, d.cover_id, d.summary, d.released_on,
+       d.critic_score, COALESCE(d.critic_count, 0)::int AS critic_count,
+       d.user_score, COALESCE(d.user_count, 0)::int AS user_count
+FROM games g
+LEFT JOIN games parent ON parent.id = g.parent_id
+LEFT JOIN game_details d ON d.game_id = g.id
+WHERE g.id = $1 AND g.user_id = $2;
+
+-- name: ListGameRuns :many
+SELECT id, platform, status, ended_on, score, label
+FROM playthroughs
+WHERE game_id = $1
+ORDER BY ended_on, id;
+
+-- name: ListGameDLCs :many
+SELECT id, name FROM games
+WHERE parent_id = $1
+ORDER BY name;
+
+-- name: ListGamesToSync :many
+SELECT g.id, g.name, (g.parent_id IS NOT NULL)::bool AS is_dlc, d.igdb_id,
+       COALESCE((SELECT MIN(p.ended_on) FROM playthroughs p WHERE p.game_id = g.id), CURRENT_DATE)::date AS first_played
+FROM games g
+LEFT JOIN game_details d ON d.game_id = g.id
+WHERE d.game_id IS NULL OR d.synced_at < NOW() - INTERVAL '1 day'
+ORDER BY g.id
+LIMIT $1;
+
+-- name: SaveGameDetails :exec
+-- A 0 and an empty text mean no value.
+INSERT INTO game_details (
+    game_id, igdb_id, url, cover_id, summary, released_on, critic_score, critic_count, user_score, user_count, synced_at
+)
+SELECT r.game_id, NULLIF(r.igdb_id, 0), NULLIF(r.url, ''), NULLIF(r.cover_id, ''), NULLIF(r.summary, ''),
+       NULLIF(r.released_on, '')::date, NULLIF(r.critic_score, 0), r.critic_count, NULLIF(r.user_score, 0),
+       r.user_count, NOW()
+FROM (
+    SELECT unnest(sqlc.arg('game_ids')::bigint[]) AS game_id,
+           unnest(sqlc.arg('igdb_ids')::bigint[]) AS igdb_id,
+           unnest(sqlc.arg('urls')::text[]) AS url,
+           unnest(sqlc.arg('cover_ids')::text[]) AS cover_id,
+           unnest(sqlc.arg('summaries')::text[]) AS summary,
+           unnest(sqlc.arg('release_dates')::text[]) AS released_on,
+           unnest(sqlc.arg('critic_scores')::double precision[]) AS critic_score,
+           unnest(sqlc.arg('critic_counts')::int[]) AS critic_count,
+           unnest(sqlc.arg('user_scores')::double precision[]) AS user_score,
+           unnest(sqlc.arg('user_counts')::int[]) AS user_count
+) r
+JOIN games g ON g.id = r.game_id
+ON CONFLICT (game_id) DO UPDATE SET
+    igdb_id = EXCLUDED.igdb_id,
+    url = EXCLUDED.url,
+    cover_id = EXCLUDED.cover_id,
+    summary = EXCLUDED.summary,
+    released_on = EXCLUDED.released_on,
+    critic_score = EXCLUDED.critic_score,
+    critic_count = EXCLUDED.critic_count,
+    user_score = EXCLUDED.user_score,
+    user_count = EXCLUDED.user_count,
+    synced_at = EXCLUDED.synced_at;

@@ -69,7 +69,7 @@ func (suite *GameHandlerTestSuite) TestListPlaythroughs() {
 
 	suite.Equal(http.StatusOK, w.Code)
 	suite.JSONEq(`[{"id":1,"game_id":2,"name":"Shadow of the Erdtree","parent_name":"Elden Ring","platform":"pc",
-		"status":"completed","ended_on":"2024-07-01","score":9,"label":null}]`, w.Body.String())
+		"status":"completed","ended_on":"2024-07-01","score":9,"label":null,"cover_url":null}]`, w.Body.String())
 }
 
 func (suite *GameHandlerTestSuite) TestGetStats() {
@@ -85,6 +85,21 @@ func (suite *GameHandlerTestSuite) TestGetStats() {
 	suite.JSONEq(`{"total":{`+fields+`},"years":[{"year":2024,`+fields+`}]}`, w.Body.String())
 }
 
+func (suite *GameHandlerTestSuite) TestGetGame() {
+	suite.mockService.EXPECT().GetGame(mock.Anything, testUserID, int64(7)).
+		Return(&game.Details{ID: 7, Name: "Hades", DLCs: []game.GameRef{}, Runs: []game.Run{}}, nil).Once()
+
+	w := suite.get("/games/7")
+
+	suite.Equal(http.StatusOK, w.Code)
+	suite.JSONEq(`{"id":7,"name":"Hades","parent":null,"dlcs":[],"url":null,"cover_url":null,"summary":null,
+		"released_on":null,"score":null,"critics":null,"players":null,"runs":[]}`, w.Body.String())
+}
+
+func (suite *GameHandlerTestSuite) TestGetGame_InvalidID() {
+	suite.Equal(http.StatusBadRequest, suite.get("/games/abc").Code)
+}
+
 func (suite *GameHandlerTestSuite) TestServiceError() {
 	suite.mockService.EXPECT().ListPlaythroughs(mock.Anything, testUserID).Return(nil, assert.AnError).Once()
 	suite.mockService.EXPECT().GetStats(mock.Anything, testUserID).Return(nil, assert.AnError).Once()
@@ -96,4 +111,5 @@ func (suite *GameHandlerTestSuite) TestServiceError() {
 func (suite *GameHandlerTestSuite) TestNoUser() {
 	suite.Equal(http.StatusUnauthorized, suite.get("/open/playthroughs").Code)
 	suite.Equal(http.StatusUnauthorized, suite.get("/open/stats").Code)
+	suite.Equal(http.StatusUnauthorized, suite.get("/open/7").Code)
 }

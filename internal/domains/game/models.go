@@ -81,6 +81,7 @@ type Playthrough struct {
 	EndedOn    string   `json:"ended_on"`
 	Score      *int16   `json:"score"`
 	Label      *string  `json:"label"`
+	CoverURL   *string  `json:"cover_url"`
 }
 
 // Stats sums up a set of playthroughs. Played is games, DLCs and replays. The average and Scores cover only those.
@@ -104,4 +105,42 @@ type YearStats struct {
 type StatsResponse struct {
 	Total Stats       `json:"total"`
 	Years []YearStats `json:"years"`
+}
+
+// Details is one game with all its runs, and what critics and players think of it.
+type Details struct {
+	ID         int64     `json:"id"`
+	Name       string    `json:"name"`
+	Parent     *GameRef  `json:"parent"`
+	DLCs       []GameRef `json:"dlcs"`
+	URL        *string   `json:"url"`
+	CoverURL   *string   `json:"cover_url"`
+	Summary    *string   `json:"summary"`
+	ReleasedOn *string   `json:"released_on"`
+	Score      *int16    `json:"score"` // of the last run with a score
+	Critics    *Rating   `json:"critics"`
+	Players    *Rating   `json:"players"`
+	Runs       []Run     `json:"runs"` // oldest first
+}
+
+type GameRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type Rating struct {
+	Score float64 `json:"score"`
+	Count int32   `json:"count"`
+}
+
+// Run is a playthrough next to the one before it. ScoreChange compares it with the last run that has a score.
+type Run struct {
+	ID            int64    `json:"id"`
+	Platform      Platform `json:"platform"`
+	Status        Status   `json:"status"`
+	EndedOn       string   `json:"ended_on"`
+	Score         *int16   `json:"score"`
+	Label         *string  `json:"label"`
+	ScoreChange   *int16   `json:"score_change"`
+	DaysSinceLast *int     `json:"days_since_last"`
 }

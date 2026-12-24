@@ -19,6 +19,7 @@ These are the values to set for a deployment:
 | `REDIS_PASSWORD` | empty | Redis password. Required in production. |
 | `SEED_ROOT_USER` | `root@local.host` | Email of the first user. |
 | `SEED_ROOT_PASSWORD` | `password` | Password of the first user. |
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | empty | Keys for covers and ratings. Empty: the app runs without them. |
 | `MAILER_HOST` | empty | SMTP server for email links. Empty writes the links to the API log. |
 | `COMPOSE_PROFILES` | empty | `observability` also starts Prometheus, Loki, Alloy and Grafana. See [Observability](#observability). |
 | `GRAFANA_PASSWORD` | `admin` | Grafana admin password. |

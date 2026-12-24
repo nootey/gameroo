@@ -145,6 +145,57 @@ func (q *Queries) CreateGames(ctx context.Context, arg CreateGamesParams) ([]Cre
 	return items, nil
 }
 
+const getGame = `-- name: GetGame :one
+SELECT g.id, g.name, g.parent_id, parent.name AS parent_name,
+       d.url, d.cover_id, d.summary, d.released_on,
+       d.critic_score, COALESCE(d.critic_count, 0)::int AS critic_count,
+       d.user_score, COALESCE(d.user_count, 0)::int AS user_count
+FROM games g
+LEFT JOIN games parent ON parent.id = g.parent_id
+LEFT JOIN game_details d ON d.game_id = g.id
+WHERE g.id = $1 AND g.user_id = $2
+`
+
+type GetGameParams struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"user_id"`
+}
+
+type GetGameRow struct {
+	ID          int64           `json:"id"`
+	Name        string          `json:"name"`
+	ParentID    sql.NullInt64   `json:"parent_id"`
+	ParentName  sql.NullString  `json:"parent_name"`
+	Url         sql.NullString  `json:"url"`
+	CoverID     sql.NullString  `json:"cover_id"`
+	Summary     sql.NullString  `json:"summary"`
+	ReleasedOn  sql.NullTime    `json:"released_on"`
+	CriticScore sql.NullFloat64 `json:"critic_score"`
+	CriticCount int32           `json:"critic_count"`
+	UserScore   sql.NullFloat64 `json:"user_score"`
+	UserCount   int32           `json:"user_count"`
+}
+
+func (q *Queries) GetGame(ctx context.Context, arg GetGameParams) (GetGameRow, error) {
+	row := q.db.QueryRowContext(ctx, getGame, arg.ID, arg.UserID)
+	var i GetGameRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ParentID,
+		&i.ParentName,
+		&i.Url,
+		&i.CoverID,
+		&i.Summary,
+		&i.ReleasedOn,
+		&i.CriticScore,
+		&i.CriticCount,
+		&i.UserScore,
+		&i.UserCount,
+	)
+	return i, err
+}
+
 const importPlaythroughs = `-- name: ImportPlaythroughs :execrows
 INSERT INTO playthroughs (game_id, import_id, platform, status, ended_on, score, label)
 SELECT r.game_id, r.import_id, r.platform, r.status, r.ended_on, NULLIF(r.score, 0), NULLIF(r.label, '')
@@ -186,6 +237,40 @@ func (q *Queries) ImportPlaythroughs(ctx context.Context, arg ImportPlaythroughs
 	return result.RowsAffected()
 }
 
+const listGameDLCs = `-- name: ListGameDLCs :many
+SELECT id, name FROM games
+WHERE parent_id = $1
+ORDER BY name
+`
+
+type ListGameDLCsRow struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func (q *Queries) ListGameDLCs(ctx context.Context, parentID sql.NullInt64) ([]ListGameDLCsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGameDLCs, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGameDLCsRow
+	for rows.Next() {
+		var i ListGameDLCsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGameNames = `-- name: ListGameNames :many
 SELECT id, name FROM games
 WHERE user_id = $1
@@ -206,6 +291,99 @@ func (q *Queries) ListGameNames(ctx context.Context, userID int64) ([]ListGameNa
 	for rows.Next() {
 		var i ListGameNamesRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGameRuns = `-- name: ListGameRuns :many
+SELECT id, platform, status, ended_on, score, label
+FROM playthroughs
+WHERE game_id = $1
+ORDER BY ended_on, id
+`
+
+type ListGameRunsRow struct {
+	ID       int64          `json:"id"`
+	Platform string         `json:"platform"`
+	Status   string         `json:"status"`
+	EndedOn  time.Time      `json:"ended_on"`
+	Score    sql.NullInt16  `json:"score"`
+	Label    sql.NullString `json:"label"`
+}
+
+func (q *Queries) ListGameRuns(ctx context.Context, gameID int64) ([]ListGameRunsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGameRuns, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGameRunsRow
+	for rows.Next() {
+		var i ListGameRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Platform,
+			&i.Status,
+			&i.EndedOn,
+			&i.Score,
+			&i.Label,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGamesToSync = `-- name: ListGamesToSync :many
+SELECT g.id, g.name, (g.parent_id IS NOT NULL)::bool AS is_dlc, d.igdb_id,
+       COALESCE((SELECT MIN(p.ended_on) FROM playthroughs p WHERE p.game_id = g.id), CURRENT_DATE)::date AS first_played
+FROM games g
+LEFT JOIN game_details d ON d.game_id = g.id
+WHERE d.game_id IS NULL OR d.synced_at < NOW() - INTERVAL '1 day'
+ORDER BY g.id
+LIMIT $1
+`
+
+type ListGamesToSyncRow struct {
+	ID          int64         `json:"id"`
+	Name        string        `json:"name"`
+	IsDlc       bool          `json:"is_dlc"`
+	IgdbID      sql.NullInt64 `json:"igdb_id"`
+	FirstPlayed time.Time     `json:"first_played"`
+}
+
+func (q *Queries) ListGamesToSync(ctx context.Context, limit int32) ([]ListGamesToSyncRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGamesToSync, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGamesToSyncRow
+	for rows.Next() {
+		var i ListGamesToSyncRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.IsDlc,
+			&i.IgdbID,
+			&i.FirstPlayed,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -255,10 +433,12 @@ func (q *Queries) ListImportedPlaythroughs(ctx context.Context, userID int64) ([
 }
 
 const listPlaythroughs = `-- name: ListPlaythroughs :many
-SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label
+SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label,
+       d.cover_id
 FROM playthroughs p
 JOIN games g ON g.id = p.game_id
 LEFT JOIN games parent ON parent.id = g.parent_id
+LEFT JOIN game_details d ON d.game_id = g.id
 WHERE g.user_id = $1
 ORDER BY p.ended_on DESC, p.id DESC
 `
@@ -273,6 +453,7 @@ type ListPlaythroughsRow struct {
 	EndedOn    time.Time      `json:"ended_on"`
 	Score      sql.NullInt16  `json:"score"`
 	Label      sql.NullString `json:"label"`
+	CoverID    sql.NullString `json:"cover_id"`
 }
 
 func (q *Queries) ListPlaythroughs(ctx context.Context, userID int64) ([]ListPlaythroughsRow, error) {
@@ -294,6 +475,7 @@ func (q *Queries) ListPlaythroughs(ctx context.Context, userID int64) ([]ListPla
 			&i.EndedOn,
 			&i.Score,
 			&i.Label,
+			&i.CoverID,
 		); err != nil {
 			return nil, err
 		}
@@ -306,4 +488,67 @@ func (q *Queries) ListPlaythroughs(ctx context.Context, userID int64) ([]ListPla
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveGameDetails = `-- name: SaveGameDetails :exec
+INSERT INTO game_details (
+    game_id, igdb_id, url, cover_id, summary, released_on, critic_score, critic_count, user_score, user_count, synced_at
+)
+SELECT r.game_id, NULLIF(r.igdb_id, 0), NULLIF(r.url, ''), NULLIF(r.cover_id, ''), NULLIF(r.summary, ''),
+       NULLIF(r.released_on, '')::date, NULLIF(r.critic_score, 0), r.critic_count, NULLIF(r.user_score, 0),
+       r.user_count, NOW()
+FROM (
+    SELECT unnest($1::bigint[]) AS game_id,
+           unnest($2::bigint[]) AS igdb_id,
+           unnest($3::text[]) AS url,
+           unnest($4::text[]) AS cover_id,
+           unnest($5::text[]) AS summary,
+           unnest($6::text[]) AS released_on,
+           unnest($7::double precision[]) AS critic_score,
+           unnest($8::int[]) AS critic_count,
+           unnest($9::double precision[]) AS user_score,
+           unnest($10::int[]) AS user_count
+) r
+JOIN games g ON g.id = r.game_id
+ON CONFLICT (game_id) DO UPDATE SET
+    igdb_id = EXCLUDED.igdb_id,
+    url = EXCLUDED.url,
+    cover_id = EXCLUDED.cover_id,
+    summary = EXCLUDED.summary,
+    released_on = EXCLUDED.released_on,
+    critic_score = EXCLUDED.critic_score,
+    critic_count = EXCLUDED.critic_count,
+    user_score = EXCLUDED.user_score,
+    user_count = EXCLUDED.user_count,
+    synced_at = EXCLUDED.synced_at
+`
+
+type SaveGameDetailsParams struct {
+	GameIds      []int64   `json:"game_ids"`
+	IgdbIds      []int64   `json:"igdb_ids"`
+	Urls         []string  `json:"urls"`
+	CoverIds     []string  `json:"cover_ids"`
+	Summaries    []string  `json:"summaries"`
+	ReleaseDates []string  `json:"release_dates"`
+	CriticScores []float64 `json:"critic_scores"`
+	CriticCounts []int32   `json:"critic_counts"`
+	UserScores   []float64 `json:"user_scores"`
+	UserCounts   []int32   `json:"user_counts"`
+}
+
+// A 0 and an empty text mean no value.
+func (q *Queries) SaveGameDetails(ctx context.Context, arg SaveGameDetailsParams) error {
+	_, err := q.db.ExecContext(ctx, saveGameDetails,
+		pq.Array(arg.GameIds),
+		pq.Array(arg.IgdbIds),
+		pq.Array(arg.Urls),
+		pq.Array(arg.CoverIds),
+		pq.Array(arg.Summaries),
+		pq.Array(arg.ReleaseDates),
+		pq.Array(arg.CriticScores),
+		pq.Array(arg.CriticCounts),
+		pq.Array(arg.UserScores),
+		pq.Array(arg.UserCounts),
+	)
+	return err
 }

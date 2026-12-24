@@ -21,6 +21,16 @@ make import user=<email of the user> file=<path to the JSON file>
 The import adds only the games and playthroughs that the user does not have. You can run it again with the same file.
 In Docker, use `make docker-import` with the same values. The app must be running.
 
+## Covers and ratings
+
+Covers, critic ratings and player ratings come from IGDB. It is free for personal use.
+
+1. Register an application in the [Twitch console](https://dev.twitch.tv/console/apps). Use `http://localhost` as the redirect URL and `Confidential` as the client type.
+2. Put its keys in `.env` as `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET`.
+3. Start the API again.
+
+The API looks for new games every 10 minutes, and gets new ratings for all games once a day.
+
 ## Adding a new resource
 
 Each resource is a domain in `internal/domains/<name>/`, with a `handler.go`, `service.go` and `models.go`.

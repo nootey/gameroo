@@ -1,22 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useGameStore } from "../../../pkg/stores/game_store.ts";
 import { useToastStore } from "../../../pkg/stores/toast_store.ts";
-import { COVER_SPRITES } from "../../../pkg/utils/pixel_art.ts";
+import { formatDay, PLATFORM_LABELS, STATUS_VIEWS } from "../../../pkg/utils/game_view.ts";
 import EmptyShelf from "../components/EmptyShelf.vue";
+import GameCard from "../components/GameCard.vue";
+import GameCover from "../components/GameCover.vue";
 import PixelSprite from "../../../pkg/components/PixelSprite.vue";
 import type { GameType, Platform, Playthrough, PlaythroughStatus } from "../models.ts";
-import type { SpriteName } from "../../../pkg/utils/pixel_art.ts";
 
 interface Option<T> {
     label: string;
     value: T;
-}
-
-interface StatusView {
-    label: string;
-    icon: string;
-    severity: string;
 }
 
 interface Filters {
@@ -28,14 +24,6 @@ interface Filters {
     score: number | null;
 }
 
-const STATUS_VIEWS: Record<PlaythroughStatus, StatusView> = {
-    completed: { label: "Completed", icon: "pi pi-check", severity: "success" },
-    replayed: { label: "Replayed", icon: "pi pi-replay", severity: "info" },
-    paused: { label: "Paused", icon: "pi pi-pause", severity: "warn" },
-    dropped: { label: "Dropped", icon: "pi pi-times", severity: "danger" },
-};
-const PLATFORM_LABELS: Record<Platform, string> = { pc: "PC", ps: "PlayStation" };
-
 const STATUS_OPTIONS = toOptions<PlaythroughStatus>(
     Object.entries(STATUS_VIEWS).map(([value, view]) => [value as PlaythroughStatus, view.label]),
 );
@@ -45,8 +33,9 @@ const TYPE_OPTIONS = toOptions<GameType>([
     ["dlc", "DLCs"],
 ]);
 const SCORE_OPTIONS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
-const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 
+const route = useRoute();
+const router = useRouter();
 const gameStore = useGameStore();
 const toastStore = useToastStore();
 
@@ -54,6 +43,14 @@ const playthroughs = ref<Playthrough[]>([]);
 const loading = ref<boolean>(true);
 const first = ref<number>(0);
 const filters = ref<Filters>(noFilters());
+
+// The open card is in the address, so the back button closes it.
+const openGame = computed<number | null>({
+    get: () => Number(route.query.game) || null,
+    set: (id) => {
+        router.push({ query: id === null ? {} : { game: id } });
+    },
+});
 
 const yearOptions = computed<string[]>(() => [...new Set(playthroughs.value.map(yearOf))]);
 const hasFilters = computed<boolean>(() =>
@@ -93,14 +90,6 @@ function yearOf(item: Playthrough): string {
 
 function typeOf(item: Playthrough): GameType {
     return item.parent_name === null ? "game" : "dlc";
-}
-
-function dateOf(item: Playthrough): string {
-    return DATE.format(new Date(item.ended_on));
-}
-
-function spriteOf(item: Playthrough): SpriteName {
-    return COVER_SPRITES[item.game_id % COVER_SPRITES.length];
 }
 
 function detailOf(item: Playthrough): string {
@@ -216,6 +205,9 @@ onMounted(getData);
                     paginator-template="PrevPageLink CurrentPageReport NextPageLink"
                     current-page-report-template="{first}–{last} of {totalRecords}"
                     table-class="table-fixed"
+                    row-hover
+                    :row-class="() => 'cursor-pointer'"
+                    @row-click="openGame = $event.data.game_id"
                 >
                     <template #empty>
                         <div class="flex flex-col items-center gap-3 py-10 text-center">
@@ -227,18 +219,22 @@ onMounted(getData);
                     <Column field="name" header="Game" sortable>
                         <template #body="{ data }">
                             <div class="flex min-w-0 items-center gap-3">
-                                <span
-                                    class="grid h-12 w-9 shrink-0 place-items-center rounded-md border border-edge bg-inset text-fg-subtle"
-                                >
-                                    <PixelSprite :name="spriteOf(data)" class="size-5" />
-                                </span>
+                                <GameCover :url="data.cover_url" :game-id="data.game_id" class="h-12 w-9 rounded-md" />
                                 <div class="flex min-w-0 flex-col">
-                                    <span class="truncate font-medium text-fg" :title="data.name">{{ data.name }}</span>
+                                    <button
+                                        type="button"
+                                        class="cursor-pointer truncate text-left font-medium text-fg hover:text-accent"
+                                        :title="data.name"
+                                        @click="openGame = data.game_id"
+                                    >
+                                        {{ data.name }}
+                                    </button>
                                     <span v-if="detailOf(data)" class="truncate text-xs text-fg-muted">
                                         {{ detailOf(data) }}
                                     </span>
                                     <span class="truncate text-xs text-fg-muted md:hidden">
-                                        {{ STATUS_VIEWS[(data as Playthrough).status].label }} · {{ dateOf(data) }}
+                                        {{ STATUS_VIEWS[(data as Playthrough).status].label }} ·
+                                        {{ formatDay(data.ended_on) }}
                                     </span>
                                 </div>
                             </div>
@@ -283,7 +279,7 @@ onMounted(getData);
                         body-class="hidden md:table-cell"
                     >
                         <template #body="{ data }">
-                            <span class="text-sm text-fg-muted tabular-nums">{{ dateOf(data) }}</span>
+                            <span class="text-sm text-fg-muted tabular-nums">{{ formatDay(data.ended_on) }}</span>
                         </template>
                     </Column>
 
@@ -295,5 +291,7 @@ onMounted(getData);
                 </DataTable>
             </div>
         </template>
+
+        <GameCard v-model:game-id="openGame" />
     </div>
 </template>

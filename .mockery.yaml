@@ -18,6 +18,9 @@ packages:
   gameroo/internal/mailer:
     interfaces:
       MailerInterface:
+  gameroo/internal/igdb:
+    interfaces:
+      IGDBInterface:
   gameroo/internal/tokens:
     interfaces:
       TokenStoreInterface:
