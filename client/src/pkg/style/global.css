@@ -22,8 +22,20 @@
     --color-accent-strong: var(--accent-strong);
     --color-accent-soft: var(--accent-soft);
     --color-danger: var(--danger);
+    --color-chart-games: var(--chart-games);
+    --color-chart-dlcs: var(--chart-dlcs);
+    --color-chart-replays: var(--chart-replays);
 
     --animate-drift: drift 40s ease-in-out infinite alternate;
+
+    --animate-rise: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+
+    @keyframes rise {
+        from {
+            opacity: 0;
+            transform: translateY(1rem);
+        }
+    }
 
     @keyframes drift {
         from {
@@ -48,6 +60,10 @@
     --accent-strong: var(--p-primary-800);
     --accent-soft: color-mix(in srgb, var(--p-primary-500), transparent 88%);
     --danger: var(--p-red-600);
+    /* The chart colors stay apart for color-blind readers, in this order. */
+    --chart-games: #ca8a04;
+    --chart-dlcs: #7c3aed;
+    --chart-replays: #0d9488;
 
     color-scheme: light;
 }
@@ -64,6 +80,9 @@
     --accent-strong: var(--p-primary-300);
     --accent-soft: color-mix(in srgb, var(--p-primary-400), transparent 85%);
     --danger: var(--p-red-400);
+    --chart-games: #ca8a04;
+    --chart-dlcs: #8b5cf6;
+    --chart-replays: #0d9488;
 
     color-scheme: dark;
 }

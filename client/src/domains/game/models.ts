@@ -1,0 +1,77 @@
+export type Platform = "pc" | "ps";
+export type PlaythroughStatus = "completed" | "replayed" | "paused" | "dropped";
+export type GameType = "game" | "dlc";
+
+// parent_name is set when the game is a DLC.
+export interface Playthrough {
+    id: number;
+    game_id: number;
+    name: string;
+    parent_name: string | null;
+    platform: Platform;
+    status: PlaythroughStatus;
+    ended_on: string;
+    score: number | null;
+    label: string | null;
+    cover_url: string | null;
+}
+
+export interface GameRef {
+    id: number;
+    name: string;
+}
+
+export interface Rating {
+    score: number;
+    count: number;
+}
+
+// score_change compares the run with the last one that has a score.
+export interface Run {
+    id: number;
+    platform: Platform;
+    status: PlaythroughStatus;
+    ended_on: string;
+    score: number | null;
+    label: string | null;
+    score_change: number | null;
+    days_since_last: number | null;
+}
+
+// The runs are oldest first. score is from the last run that has one.
+export interface GameDetails {
+    id: number;
+    name: string;
+    parent: GameRef | null;
+    dlcs: GameRef[];
+    url: string | null;
+    cover_url: string | null;
+    summary: string | null;
+    released_on: string | null;
+    score: number | null;
+    critics: Rating | null;
+    players: Rating | null;
+    runs: Run[];
+}
+
+// scores holds the count for each score from 1 to 10. The rates are from 0 to 1.
+export interface Stats {
+    played: number;
+    games: number;
+    dlcs: number;
+    replays: number;
+    unfinished: number;
+    average_score: number | null;
+    completion_rate: number;
+    bail_rate: number;
+    scores: number[];
+}
+
+export interface YearStats extends Stats {
+    year: number;
+}
+
+export interface StatsResponse {
+    total: Stats;
+    years: YearStats[];
+}

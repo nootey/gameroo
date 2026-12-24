@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { COVER_SPRITES } from "../utils/pixel_art.ts";
 import PixelSprite from "./PixelSprite.vue";
 import type { SpriteName } from "../utils/pixel_art.ts";
 
@@ -9,7 +10,6 @@ interface Cover {
 
 const COLUMNS = 9;
 const ROWS = 8;
-const COVER_SPRITES: SpriteName[] = ["heart", "dpad", "potion", "skull", "key", "trophy", "bolt", "joystick"];
 
 const columns: Cover[][] = Array.from({ length: COLUMNS }, (_, column) =>
     Array.from({ length: ROWS }, (_, row) => ({

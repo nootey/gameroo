@@ -20,6 +20,7 @@ type Config struct {
 	Mailer    MailerConfig    `mapstructure:"mailer"`
 	Token     TokenConfig     `mapstructure:"token"`
 	WebClient WebClientConfig `mapstructure:"web_client"`
+	IGDB      IGDBConfig      `mapstructure:"igdb"`
 }
 
 type ServerConfig struct {
@@ -84,6 +85,16 @@ type TokenConfig struct {
 	ResetTTLMinutes int `mapstructure:"reset_ttl_minutes" validate:"gt=0"`
 }
 
+// IGDBConfig holds the Twitch app keys for IGDB. Without them the app runs with no covers and ratings.
+type IGDBConfig struct {
+	ClientID     string `mapstructure:"client_id"`
+	ClientSecret string `mapstructure:"client_secret"`
+}
+
+func (c IGDBConfig) Enabled() bool {
+	return c.ClientID != "" && c.ClientSecret != ""
+}
+
 var cfg *Config
 
 // setDefaults doubles as the key registry: AutomaticEnv only resolves keys viper
@@ -130,6 +141,9 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("token.confirm_ttl_hours", 24)
 	v.SetDefault("token.reset_ttl_minutes", 60)
+
+	v.SetDefault("igdb.client_id", "")
+	v.SetDefault("igdb.client_secret", "")
 }
 
 func Load() error {

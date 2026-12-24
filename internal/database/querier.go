@@ -6,26 +6,36 @@ package database
 
 import (
 	"context"
+	"database/sql"
 )
 
 type Querier interface {
 	AssignPermissionToRole(ctx context.Context, arg AssignPermissionToRoleParams) error
 	ConfirmUserEmail(ctx context.Context, id int64) error
+	// One row for each mix of year, type, status and score.
+	CountPlaythroughs(ctx context.Context, userID int64) ([]CountPlaythroughsRow, error)
 	CreateDLCs(ctx context.Context, arg CreateDLCsParams) ([]CreateDLCsRow, error)
 	CreateGames(ctx context.Context, arg CreateGamesParams) ([]CreateGamesRow, error)
 	CreatePermission(ctx context.Context, arg CreatePermissionParams) (Permission, error)
 	CreateRole(ctx context.Context, arg CreateRoleParams) (Role, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	GetDefaultRole(ctx context.Context) (Role, error)
+	GetGame(ctx context.Context, arg GetGameParams) (GetGameRow, error)
 	GetPermissionByName(ctx context.Context, name string) (Permission, error)
 	GetRoleByName(ctx context.Context, name string) (Role, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id int64) (User, error)
 	// A score of 0 and an empty label mean no value.
 	ImportPlaythroughs(ctx context.Context, arg ImportPlaythroughsParams) (int64, error)
+	ListGameDLCs(ctx context.Context, parentID sql.NullInt64) ([]ListGameDLCsRow, error)
 	ListGameNames(ctx context.Context, userID int64) ([]ListGameNamesRow, error)
+	ListGameRuns(ctx context.Context, gameID int64) ([]ListGameRunsRow, error)
+	ListGamesToSync(ctx context.Context, limit int32) ([]ListGamesToSyncRow, error)
 	ListImportedPlaythroughs(ctx context.Context, userID int64) ([]ListImportedPlaythroughsRow, error)
+	ListPlaythroughs(ctx context.Context, userID int64) ([]ListPlaythroughsRow, error)
 	ListUsersPage(ctx context.Context, arg ListUsersPageParams) ([]User, error)
+	// A 0 and an empty text mean no value.
+	SaveGameDetails(ctx context.Context, arg SaveGameDetailsParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 }
 

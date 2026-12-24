@@ -24,3 +24,5 @@ export const SPRITES = {
 } as const;
 
 export type SpriteName = keyof typeof SPRITES;
+
+export const COVER_SPRITES: SpriteName[] = ["heart", "dpad", "potion", "skull", "key", "trophy", "bolt", "joystick"];

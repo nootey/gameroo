@@ -1,6 +1,7 @@
 import type { RouteRecordRaw } from "vue-router";
 import NotFound from "../../domains/index/NotFound.vue";
-import Dashboard from "../../domains/index/Dashboard.vue";
+import Dashboard from "../../domains/game/pages/Dashboard.vue";
+import Shelf from "../../domains/game/pages/Shelf.vue";
 import Login from "../../domains/auth/pages/Login.vue";
 import SignUp from "../../domains/auth/pages/SignUp.vue";
 import ForgotPassword from "../../domains/auth/pages/ForgotPassword.vue";
@@ -24,8 +25,14 @@ const routes: RouteRecordRaw[] = [
     {
         path: "/",
         name: "dashboard",
-        meta: { title: "Shelf", requiresAuth: true },
+        meta: { title: "Dashboard", requiresAuth: true },
         component: Dashboard,
+    },
+    {
+        path: "/shelf",
+        name: "shelf",
+        meta: { title: "Shelf", requiresAuth: true },
+        component: Shelf,
     },
     {
         path: "/login",

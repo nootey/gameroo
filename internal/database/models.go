@@ -18,6 +18,20 @@ type Game struct {
 	UpdatedAt time.Time     `json:"updated_at"`
 }
 
+type GameDetail struct {
+	GameID      int64           `json:"game_id"`
+	IgdbID      sql.NullInt64   `json:"igdb_id"`
+	Url         sql.NullString  `json:"url"`
+	CoverID     sql.NullString  `json:"cover_id"`
+	Summary     sql.NullString  `json:"summary"`
+	ReleasedOn  sql.NullTime    `json:"released_on"`
+	CriticScore sql.NullFloat64 `json:"critic_score"`
+	CriticCount int32           `json:"critic_count"`
+	UserScore   sql.NullFloat64 `json:"user_score"`
+	UserCount   int32           `json:"user_count"`
+	SyncedAt    time.Time       `json:"synced_at"`
+}
+
 type Permission struct {
 	ID          int64          `json:"id"`
 	Name        string         `json:"name"`
