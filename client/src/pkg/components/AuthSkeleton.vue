@@ -7,7 +7,7 @@
         <Transition appear name="auth-animation">
             <div class="relative w-full max-w-md rounded-2xl border border-edge bg-panel p-6 shadow-sm sm:p-8">
                 <div class="mb-6 flex flex-col items-center gap-2 text-center">
-                    <h1 class="text-2xl font-semibold tracking-tight text-fg">MyApp</h1>
+                    <h1 class="text-2xl font-semibold tracking-tight text-fg">Gameroo</h1>
                     <p class="text-sm text-fg-muted">Welcome back</p>
                 </div>
 

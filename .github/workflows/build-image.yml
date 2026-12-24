@@ -47,7 +47,7 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: |
-            nootey/go-web-template
+            nootey/gameroo
           tags: |
             type=semver,pattern={{version}},value=${{ inputs.version }},enable=${{ inputs.version != '' }}
           flavor: |
@@ -92,7 +92,7 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: |
-            nootey/go-web-template-client
+            nootey/gameroo-client
           tags: |
             type=semver,pattern={{version}},value=${{ inputs.version }},enable=${{ inputs.version != '' }}
           flavor: |

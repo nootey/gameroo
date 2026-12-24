@@ -1,7 +1,7 @@
-# Go Web Template
+# Gameroo
 
-A Go web application template with clean architecture, testing, and CI/CD workflows.
-It comes with a Vue client, auth with sessions, PostgreSQL, Redis, an observability stack and Docker deploys.
+A web app for my gaming history. It replaces the spreadsheet I have kept since 2011.
+Built with Go, PostgreSQL, Redis and a Vue client.
 
 ## Quick Start
 
@@ -12,26 +12,6 @@ It comes with a Vue client, auth with sessions, PostgreSQL, Redis, an observabil
 - PostgreSQL
 - Redis
 - Docker, for the optional observability stack (`COMPOSE_PROFILES=observability` in `.env`)
-
-### Clone the template
-
-```sh
-git clone https://github.com/yourusername/go-web-template.git myapp
-cd myapp
-```
-
-### Rename the app
-
-Replace `go-web-template` with your app name in the Go module, the imports and the config files:
-
-```sh
-grep -rlI 'go-web-template' --exclude-dir=.git --exclude-dir=node_modules . | xargs sed -i 's/go-web-template/myapp/g'
-```
-
-This also renames the Docker images in `docker-compose.yaml` and `.github/workflows/build-image.yml`.
-Check that the image names point to your Docker Hub account.
-The client shows the name `MyApp` in `client/index.html`, `client/src/pkg/router/router.ts` and
-`client/src/pkg/components/AuthSkeleton.vue`.
 
 ### Configure
 

@@ -3,8 +3,8 @@ package seeders
 import (
 	"context"
 	"database/sql"
-	"go-web-template/config"
-	"go-web-template/internal/database"
+	"gameroo/config"
+	"gameroo/internal/database"
 
 	"go.uber.org/zap"
 )

@@ -2,9 +2,9 @@ package middleware_test
 
 import (
 	"encoding/json"
-	"go-web-template/config"
-	"go-web-template/internal/middleware"
-	"go-web-template/internal/sessions"
+	"gameroo/config"
+	"gameroo/internal/middleware"
+	"gameroo/internal/sessions"
 	"net/http"
 	"net/http/httptest"
 	"testing"

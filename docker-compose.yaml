@@ -1,4 +1,4 @@
-name: go-web-template
+name: gameroo
 
 services:
   db:
@@ -8,11 +8,11 @@ services:
     environment:
       POSTGRES_USER: ${DATABASE_USER:-postgres}
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-postgres}
-      POSTGRES_DB: ${DATABASE_NAME:-go-web-template}
+      POSTGRES_DB: ${DATABASE_NAME:-gameroo}
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-postgres} -d ${DATABASE_NAME:-go-web-template}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-postgres} -d ${DATABASE_NAME:-gameroo}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -38,7 +38,7 @@ services:
       - app_network
 
   migrate:
-    image: nootey/go-web-template:latest
+    image: nootey/gameroo:latest
     depends_on:
       db:
         condition: service_healthy
@@ -52,7 +52,7 @@ services:
       - app_network
 
   api:
-    image: nootey/go-web-template:latest
+    image: nootey/gameroo:latest
     restart: unless-stopped
     depends_on:
       db:
@@ -76,7 +76,7 @@ services:
       - app_network
 
   client:
-    image: nootey/go-web-template-client:latest
+    image: nootey/gameroo-client:latest
     restart: unless-stopped
     depends_on:
       api:
@@ -195,5 +195,5 @@ networks:
   # PROXY_EXTERNAL=true: the network already exists and the proxy owns it, so Compose joins it
   # but never creates or deletes it. false: Compose creates it and deletes it on down.
   proxy:
-    name: ${PROXY_NETWORK:-go-web-template-proxy}
+    name: ${PROXY_NETWORK:-gameroo-proxy}
     external: ${PROXY_EXTERNAL:-false}

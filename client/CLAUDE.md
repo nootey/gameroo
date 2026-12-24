@@ -1,4 +1,4 @@
-# Template - Client Instructions
+# Gameroo - Client Instructions
 
 ## Stack
 

@@ -6,8 +6,8 @@ package mocks
 
 import (
 	"context"
-	"go-web-template/internal/domains/user"
-	"go-web-template/internal/utils"
+	"gameroo/internal/domains/user"
+	"gameroo/internal/utils"
 
 	mock "github.com/stretchr/testify/mock"
 )
