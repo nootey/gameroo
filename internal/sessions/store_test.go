@@ -2,8 +2,8 @@ package sessions_test
 
 import (
 	"context"
-	"go-web-template/config"
-	"go-web-template/internal/sessions"
+	"gameroo/config"
+	"gameroo/internal/sessions"
 	"testing"
 	"time"
 

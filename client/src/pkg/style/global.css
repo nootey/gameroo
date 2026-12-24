@@ -9,6 +9,7 @@
 
 @theme inline {
     --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-pixel: "Pixelify Sans Variable", var(--font-sans);
 
     --color-page: var(--surface-page);
     --color-panel: var(--surface-panel);
@@ -21,17 +22,28 @@
     --color-accent-strong: var(--accent-strong);
     --color-accent-soft: var(--accent-soft);
     --color-danger: var(--danger);
+
+    --animate-drift: drift 40s ease-in-out infinite alternate;
+
+    @keyframes drift {
+        from {
+            transform: translateY(-6rem);
+        }
+        to {
+            transform: translateY(6rem);
+        }
+    }
 }
 
 :root {
     --surface-page: var(--p-surface-50);
     --surface-panel: var(--p-surface-0);
     --surface-inset: var(--p-surface-100);
-    --text-strong: var(--p-surface-950);
+    --text-strong: var(--p-surface-900);
     --text-muted: var(--p-surface-600);
-    --text-subtle: var(--p-surface-400);
+    --text-subtle: var(--p-surface-500);
     --edge: var(--p-surface-200);
-    /* Gopher blue 600 fails 4.5:1 on light, so text accents step one shade darker. */
+    /* Yellow 600 fails 4.5:1 on light, so text accents step one shade darker. */
     --accent: var(--p-primary-700);
     --accent-strong: var(--p-primary-800);
     --accent-soft: color-mix(in srgb, var(--p-primary-500), transparent 88%);
@@ -45,12 +57,12 @@
     --surface-panel: var(--p-surface-900);
     --surface-inset: var(--p-surface-800);
     --text-strong: var(--p-surface-50);
-    --text-muted: var(--p-surface-300);
+    --text-muted: var(--p-surface-400);
     --text-subtle: var(--p-surface-500);
     --edge: var(--p-surface-800);
     --accent: var(--p-primary-400);
     --accent-strong: var(--p-primary-300);
-    --accent-soft: color-mix(in srgb, var(--p-primary-400), transparent 86%);
+    --accent-soft: color-mix(in srgb, var(--p-primary-400), transparent 85%);
     --danger: var(--p-red-400);
 
     color-scheme: dark;

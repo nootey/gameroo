@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"go-web-template/config"
-	"go-web-template/internal/database"
+	"gameroo/config"
+	"gameroo/internal/database"
 
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"

@@ -4,10 +4,10 @@ package auth_test
 
 import (
 	"context"
-	"go-web-template/config"
-	"go-web-template/internal/apperr"
-	"go-web-template/internal/domains/auth"
-	"go-web-template/tests/integration"
+	"gameroo/config"
+	"gameroo/internal/apperr"
+	"gameroo/internal/domains/auth"
+	"gameroo/tests/integration"
 	"net/url"
 	"testing"
 

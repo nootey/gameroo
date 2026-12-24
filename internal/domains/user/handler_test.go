@@ -2,10 +2,10 @@ package user_test
 
 import (
 	"encoding/json"
-	"go-web-template/internal/apperr"
-	"go-web-template/internal/domains/user"
-	"go-web-template/internal/utils"
-	"go-web-template/mocks"
+	"gameroo/internal/apperr"
+	"gameroo/internal/domains/user"
+	"gameroo/internal/utils"
+	"gameroo/mocks"
 	"net/http"
 	"net/http/httptest"
 	"testing"

@@ -1,8 +1,8 @@
 package utils_test
 
 import (
-	"go-web-template/config"
-	"go-web-template/internal/utils"
+	"gameroo/config"
+	"gameroo/internal/utils"
 	"testing"
 
 	"github.com/stretchr/testify/assert"

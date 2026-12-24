@@ -3,7 +3,7 @@ import { defineStore } from "pinia";
 type ThemeMode = "light" | "dark";
 
 // index.html reads the same key to set the theme before the app loads.
-const STORAGE_KEY = "app_theme";
+const STORAGE_KEY = "gameroo_theme";
 
 function readStoredTheme(): ThemeMode {
     const value = localStorage.getItem(STORAGE_KEY);

@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
-	"go-web-template/config"
+	"gameroo/config"
 	"strconv"
 	"time"
 

@@ -3,12 +3,12 @@ package integration
 import (
 	"context"
 	"database/sql"
-	"go-web-template/config"
-	"go-web-template/internal/database"
-	"go-web-template/internal/domains/auth"
-	"go-web-template/internal/domains/user"
-	"go-web-template/internal/store/seeders"
-	"go-web-template/internal/tokens"
+	"gameroo/config"
+	"gameroo/internal/database"
+	"gameroo/internal/domains/auth"
+	"gameroo/internal/domains/user"
+	"gameroo/internal/store/seeders"
+	"gameroo/internal/tokens"
 	"path/filepath"
 
 	"github.com/alicebob/miniredis/v2"

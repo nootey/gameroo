@@ -3,8 +3,8 @@ package user
 import (
 	"context"
 	"database/sql"
-	"go-web-template/internal/database"
-	"go-web-template/internal/utils"
+	"gameroo/internal/database"
+	"gameroo/internal/utils"
 )
 
 type UserServiceInterface interface {

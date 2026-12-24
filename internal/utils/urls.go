@@ -1,6 +1,6 @@
 package utils
 
-import "go-web-template/config"
+import "gameroo/config"
 
 // WebClientBaseURL returns the web client base URL; https with no port in production.
 func WebClientBaseURL(cfg *config.Config) string {

@@ -15,7 +15,7 @@ These are the values to set for a deployment:
 | `APP_ENVIRONMENT` | `local` | `production` when users reach the app over HTTPS, for example through a reverse proxy. Production cookies need HTTPS, so log in fails over plain HTTP. Otherwise `development`. |
 | `DATABASE_USER` | `postgres` | Database user. |
 | `DATABASE_PASSWORD` | `postgres` | Database password. |
-| `DATABASE_NAME` | `go-web-template` | Database name. |
+| `DATABASE_NAME` | `gameroo` | Database name. |
 | `REDIS_PASSWORD` | empty | Redis password. Required in production. |
 | `SEED_ROOT_USER` | `root@local.host` | Email of the first user. |
 | `SEED_ROOT_PASSWORD` | `password` | Password of the first user. |
@@ -26,14 +26,14 @@ These are the values to set for a deployment:
 | `GRAFANA_PORT` | `3000` | Host port of Grafana. |
 | `WEB_CLIENT_BIND` | `127.0.0.1` | Host address of the app port. `127.0.0.1` keeps it on this machine. `0.0.0.0` opens it to your network. |
 | `GRAFANA_BIND` | `127.0.0.1` | Host address of the Grafana port, like `WEB_CLIENT_BIND`. |
-| `PROXY_NETWORK` | `go-web-template-proxy` | Network the client and Grafana join. See [Run behind a reverse proxy](#run-behind-a-reverse-proxy). |
+| `PROXY_NETWORK` | `gameroo-proxy` | Network the client and Grafana join. See [Run behind a reverse proxy](#run-behind-a-reverse-proxy). |
 | `PROXY_EXTERNAL` | `false` | `true` when `PROXY_NETWORK` is the existing network of your reverse proxy. |
 
 > ⚠️ **Warning:** The defaults are not safe. Set your own passwords before you deploy publicly.
 
 ## Images
 
-`docker-compose.yaml` pulls the published images, `nootey/go-web-template` and `nootey/go-web-template-client`.
+`docker-compose.yaml` pulls the published images, `nootey/gameroo` and `nootey/gameroo-client`.
 Each release builds them for amd64 and arm64, so the same file runs on a server and on an ARM board.
 `docker-compose.build.yaml` builds them from source instead.
 
@@ -103,8 +103,8 @@ APP_ENVIRONMENT=production
 
 The client and Grafana join that network, and the proxy reaches them by container name:
 
-- the app: `go-web-template-client-1:80`
-- Grafana: `go-web-template-grafana-1:3000`
+- the app: `gameroo-client-1:80`
+- Grafana: `gameroo-grafana-1:3000`
 
 The database, Redis and the API stay on the stack's private network. The host ports stay on `127.0.0.1`, so other devices come in only through the proxy.
 Start the stack with `make docker-up`, as above.

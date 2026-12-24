@@ -3,7 +3,7 @@ package utils
 import (
 	"encoding/base64"
 	"encoding/json"
-	"go-web-template/internal/apperr"
+	"gameroo/internal/apperr"
 )
 
 const (

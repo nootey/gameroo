@@ -1,7 +1,7 @@
 package health
 
 import (
-	"go-web-template/internal/apperr"
+	"gameroo/internal/apperr"
 	"net/http"
 )
 

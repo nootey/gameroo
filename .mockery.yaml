@@ -3,18 +3,18 @@ filename: "mock_{{.InterfaceName}}.go"
 pkgname: "mocks"
 structname: "Mock{{.InterfaceName}}"
 packages:
-  go-web-template/internal/domains/user:
+  gameroo/internal/domains/user:
     interfaces:
       UserServiceInterface:
-  go-web-template/internal/domains/auth:
+  gameroo/internal/domains/auth:
     interfaces:
       AuthServiceInterface:
-  go-web-template/internal/middleware:
+  gameroo/internal/middleware:
     interfaces:
       AuthMiddlewareInterface:
-  go-web-template/internal/mailer:
+  gameroo/internal/mailer:
     interfaces:
       MailerInterface:
-  go-web-template/internal/tokens:
+  gameroo/internal/tokens:
     interfaces:
       TokenStoreInterface:

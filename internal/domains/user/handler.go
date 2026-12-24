@@ -1,7 +1,7 @@
 package user
 
 import (
-	"go-web-template/internal/apperr"
+	"gameroo/internal/apperr"
 	"net/http"
 	"strconv"
 

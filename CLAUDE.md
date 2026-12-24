@@ -1,9 +1,9 @@
-# Template - Claude instructions
+# Gameroo - Claude instructions
 
 ## Project context
 
 - Includes web based client (separate CLAUDE.md file in /client).
-- Currently a template
+- Web app for a personal gaming history: games, DLCs, playthroughs, scores and stats
 
 ## Rules
 

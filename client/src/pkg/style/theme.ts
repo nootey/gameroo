@@ -7,49 +7,40 @@ function palette(name: string): Record<number, string> {
     return Object.fromEntries(STEPS.map((step) => [step, `{${name}.${step}}`]));
 }
 
-const GOPHER_BLUE = {
-    50: "#f3fbfe",
-    100: "#e3f4fb",
-    200: "#c2e8f7",
-    300: "#89d6f2",
-    400: "#40c0e9",
-    500: "#00add8",
-    600: "#008db0",
-    700: "#03708d",
-    800: "#025e77",
-    900: "#0c4e62",
-    950: "#073240",
-};
-
-export const AppPreset = definePreset(Aura, {
+export const GamerooPreset = definePreset(Aura, {
     primitive: {
         borderRadius: {
             none: "0",
-            xs: "3px",
-            sm: "5px",
+            xs: "4px",
+            sm: "6px",
             md: "8px",
-            lg: "10px",
-            xl: "14px",
+            lg: "12px",
+            xl: "16px",
         },
-        gopher: GOPHER_BLUE,
     },
     semantic: {
-        primary: palette("gopher"),
-        focusRing: { width: "2px", style: "solid", offset: "2px" },
+        primary: palette("yellow"),
+        focusRing: { width: "2px", style: "solid", offset: "2px", color: "var(--accent)" },
         colorScheme: {
             light: {
-                // White text fails contrast on light blue, so buttons use dark text.
-                primary: { contrastColor: "{surface.950}" },
+                // White text fails contrast on yellow, so buttons use dark text.
+                primary: {
+                    color: "{primary.400}",
+                    contrastColor: "{surface.950}",
+                    hoverColor: "{primary.500}",
+                    activeColor: "{primary.500}",
+                },
                 surface: { 0: "#ffffff", ...palette("stone") },
                 formField: {
                     background: "{surface.0}",
                     borderColor: "{surface.200}",
                     hoverBorderColor: "{surface.400}",
+                    focusBorderColor: "{primary.600}",
                 },
                 content: { borderColor: "{surface.200}" },
             },
             dark: {
-                surface: { 0: "#ffffff", ...palette("neutral") },
+                surface: { 0: "#ffffff", ...palette("stone") },
                 formField: {
                     background: "{surface.950}",
                     borderColor: "{surface.700}",
@@ -65,6 +56,16 @@ export const AppPreset = definePreset(Aura, {
         },
     },
     components: {
+        button: {
+            root: { borderRadius: "{border.radius.lg}" },
+            colorScheme: {
+                light: {
+                    outlined: { primary: { color: "{primary.700}" } },
+                    text: { primary: { color: "{primary.700}" } },
+                    link: { color: "{primary.700}", hoverColor: "{primary.700}", activeColor: "{primary.800}" },
+                },
+            },
+        },
         panel: {
             header: { padding: "1.25rem 1.5rem 0.75rem" },
             content: { padding: "0.5rem 1.5rem 1.5rem" },

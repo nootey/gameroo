@@ -2,8 +2,8 @@ package tokens_test
 
 import (
 	"context"
-	"go-web-template/config"
-	"go-web-template/internal/tokens"
+	"gameroo/config"
+	"gameroo/internal/tokens"
 	"testing"
 	"time"
 
