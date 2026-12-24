@@ -4,6 +4,7 @@ import { storeToRefs } from "pinia";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "./pkg/stores/auth_store.ts";
 import { useThemeStore } from "./pkg/stores/theme_store.ts";
+import AppSidebar from "./pkg/components/AppSidebar.vue";
 
 const authStore = useAuthStore();
 const themeStore = useThemeStore();
@@ -14,6 +15,8 @@ themeStore.initializeTheme();
 const { isAuthenticated, isInitialized } = storeToRefs(authStore);
 
 const requiresAuthView = computed<boolean>(() => route.matched.some((r) => r.meta.requiresAuth));
+const hideNavigation = computed<boolean>(() => route.matched.some((r) => r.meta.hideNavigation));
+const showShell = computed<boolean>(() => isAuthenticated.value && isInitialized.value && !hideNavigation.value);
 
 onMounted(async () => {
     if (isAuthenticated.value) {
@@ -55,10 +58,17 @@ onMounted(async () => {
         </template>
     </ConfirmDialog>
 
-    <div class="flex min-h-screen flex-col">
-        <main class="flex flex-1 flex-col">
+    <div class="flex min-h-screen flex-col lg:flex-row">
+        <AppSidebar
+            v-if="showShell"
+            class="sticky top-0 z-30 border-b border-edge bg-panel lg:h-screen lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0"
+        />
+        <main class="flex min-w-0 flex-1 flex-col">
             <div v-if="requiresAuthView && !isInitialized" class="flex flex-1 items-center justify-center">
                 <i class="pi pi-spin pi-spinner text-2xl text-fg-muted" />
+            </div>
+            <div v-else-if="showShell" class="px-4 py-8 lg:px-10">
+                <router-view />
             </div>
             <router-view v-else />
         </main>

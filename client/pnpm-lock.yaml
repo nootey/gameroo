@@ -11,6 +11,9 @@ importers:
       '@fontsource-variable/figtree':
         specifier: ^5.3.0
         version: 5.3.0
+      '@fontsource-variable/pixelify-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@primeuix/themes':
         specifier: ^2.0.3
         version: 2.0.3
@@ -339,6 +342,9 @@ packages:
 
   '@fontsource-variable/figtree@5.3.0':
     resolution: {integrity: sha512-VRVodD7OiG7apQwE8/2fMjaqpY/a0qRJqL5HtYj8CKIVps+9amaFcdfKmDIf7iqYQx6iPLlArVXAfKeIZmVcNQ==}
+
+  '@fontsource-variable/pixelify-sans@5.3.1':
+    resolution: {integrity: sha512-sg5jnOgspD2IsMOf0U/NTCEcBPK9SYywJNqmiZj03mn1UNdsm5m4vZZ8Mhd4RbpQYXFIB4Z/ELSs4Rdk1aju6A==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2043,6 +2049,8 @@ snapshots:
       levn: 0.4.1
 
   '@fontsource-variable/figtree@5.3.0': {}
+
+  '@fontsource-variable/pixelify-sans@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

@@ -24,7 +24,7 @@ const routes: RouteRecordRaw[] = [
     {
         path: "/",
         name: "dashboard",
-        meta: { title: "Dashboard", requiresAuth: true },
+        meta: { title: "Shelf", requiresAuth: true },
         component: Dashboard,
     },
     {

@@ -15,6 +15,7 @@
     },
     "dependencies": {
         "@fontsource-variable/figtree": "^5.3.0",
+        "@fontsource-variable/pixelify-sans": "^5.3.1",
         "@primeuix/themes": "^2.0.3",
         "@regle/core": "^1.29.5",
         "@regle/rules": "^1.29.5",
