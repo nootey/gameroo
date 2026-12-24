@@ -1,0 +1,22 @@
+package utils
+
+import "go-web-template/config"
+
+// WebClientBaseURL returns the web client base URL; https with no port in production.
+func WebClientBaseURL(cfg *config.Config) string {
+	return buildBaseURL(cfg.App.Environment == "production", cfg.WebClient.Domain, cfg.WebClient.Port)
+}
+
+func buildBaseURL(production bool, host, port string) string {
+	scheme := "http://"
+	if production {
+		scheme = "https://"
+		port = ""
+	}
+
+	base := scheme + host
+	if port != "" {
+		base += ":" + port
+	}
+	return base
+}
