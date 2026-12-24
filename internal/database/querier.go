@@ -11,6 +11,8 @@ import (
 type Querier interface {
 	AssignPermissionToRole(ctx context.Context, arg AssignPermissionToRoleParams) error
 	ConfirmUserEmail(ctx context.Context, id int64) error
+	// One row for each mix of year, type, status and score.
+	CountPlaythroughs(ctx context.Context, userID int64) ([]CountPlaythroughsRow, error)
 	CreateDLCs(ctx context.Context, arg CreateDLCsParams) ([]CreateDLCsRow, error)
 	CreateGames(ctx context.Context, arg CreateGamesParams) ([]CreateGamesRow, error)
 	CreatePermission(ctx context.Context, arg CreatePermissionParams) (Permission, error)
@@ -25,6 +27,7 @@ type Querier interface {
 	ImportPlaythroughs(ctx context.Context, arg ImportPlaythroughsParams) (int64, error)
 	ListGameNames(ctx context.Context, userID int64) ([]ListGameNamesRow, error)
 	ListImportedPlaythroughs(ctx context.Context, userID int64) ([]ListImportedPlaythroughsRow, error)
+	ListPlaythroughs(ctx context.Context, userID int64) ([]ListPlaythroughsRow, error)
 	ListUsersPage(ctx context.Context, arg ListUsersPageParams) ([]User, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 }

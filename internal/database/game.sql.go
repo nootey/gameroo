@@ -7,10 +7,62 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/lib/pq"
 )
+
+const countPlaythroughs = `-- name: CountPlaythroughs :many
+SELECT EXTRACT(YEAR FROM p.ended_on)::int AS year,
+       (g.parent_id IS NOT NULL)::bool AS is_dlc,
+       p.status,
+       p.score,
+       COUNT(*)::int AS total
+FROM playthroughs p
+JOIN games g ON g.id = p.game_id
+WHERE g.user_id = $1
+GROUP BY 1, 2, 3, 4
+ORDER BY 1
+`
+
+type CountPlaythroughsRow struct {
+	Year   int32         `json:"year"`
+	IsDlc  bool          `json:"is_dlc"`
+	Status string        `json:"status"`
+	Score  sql.NullInt16 `json:"score"`
+	Total  int32         `json:"total"`
+}
+
+// One row for each mix of year, type, status and score.
+func (q *Queries) CountPlaythroughs(ctx context.Context, userID int64) ([]CountPlaythroughsRow, error) {
+	rows, err := q.db.QueryContext(ctx, countPlaythroughs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountPlaythroughsRow
+	for rows.Next() {
+		var i CountPlaythroughsRow
+		if err := rows.Scan(
+			&i.Year,
+			&i.IsDlc,
+			&i.Status,
+			&i.Score,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const createDLCs = `-- name: CreateDLCs :many
 INSERT INTO games (user_id, parent_id, name)
@@ -189,6 +241,60 @@ func (q *Queries) ListImportedPlaythroughs(ctx context.Context, userID int64) ([
 	for rows.Next() {
 		var i ListImportedPlaythroughsRow
 		if err := rows.Scan(&i.GameID, &i.ImportID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlaythroughs = `-- name: ListPlaythroughs :many
+SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label
+FROM playthroughs p
+JOIN games g ON g.id = p.game_id
+LEFT JOIN games parent ON parent.id = g.parent_id
+WHERE g.user_id = $1
+ORDER BY p.ended_on DESC, p.id DESC
+`
+
+type ListPlaythroughsRow struct {
+	ID         int64          `json:"id"`
+	GameID     int64          `json:"game_id"`
+	Name       string         `json:"name"`
+	ParentName sql.NullString `json:"parent_name"`
+	Platform   string         `json:"platform"`
+	Status     string         `json:"status"`
+	EndedOn    time.Time      `json:"ended_on"`
+	Score      sql.NullInt16  `json:"score"`
+	Label      sql.NullString `json:"label"`
+}
+
+func (q *Queries) ListPlaythroughs(ctx context.Context, userID int64) ([]ListPlaythroughsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPlaythroughs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlaythroughsRow
+	for rows.Next() {
+		var i ListPlaythroughsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.Name,
+			&i.ParentName,
+			&i.Platform,
+			&i.Status,
+			&i.EndedOn,
+			&i.Score,
+			&i.Label,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

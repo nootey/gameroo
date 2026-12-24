@@ -13,7 +13,10 @@ interface NavLink {
     icon: string;
 }
 
-const NAV_LINKS: NavLink[] = [{ name: "dashboard", label: "Shelf", icon: "pi pi-th-large" }];
+const NAV_LINKS: NavLink[] = [
+    { name: "dashboard", label: "Dashboard", icon: "pi pi-chart-bar" },
+    { name: "shelf", label: "Shelf", icon: "pi pi-th-large" },
+];
 
 const authStore = useAuthStore();
 const themeStore = useThemeStore();
@@ -60,7 +63,7 @@ function signOut(): void {
             <BrandMark />
         </router-link>
 
-        <nav class="hidden flex-1 flex-col gap-1 pt-4 lg:flex" aria-label="Main">
+        <nav class="flex flex-1 justify-end gap-1 lg:flex-col lg:justify-start lg:pt-4" aria-label="Main">
             <Button
                 v-for="link in NAV_LINKS"
                 :key="link.name"
@@ -68,6 +71,8 @@ function signOut(): void {
                 :to="{ name: link.name }"
                 :icon="link.icon"
                 :label="link.label"
+                :aria-label="link.label"
+                :pt="{ label: { class: 'hidden sm:inline' } }"
                 text
                 severity="secondary"
                 class="justify-start no-underline aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent"

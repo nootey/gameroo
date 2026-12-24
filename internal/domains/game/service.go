@@ -15,6 +15,8 @@ const historyVersion = 1
 
 type GameServiceInterface interface {
 	ImportHistory(ctx context.Context, userID int64, history *History) (*ImportResult, error)
+	ListPlaythroughs(ctx context.Context, userID int64) ([]Playthrough, error)
+	GetStats(ctx context.Context, userID int64) (*StatsResponse, error)
 }
 
 var _ GameServiceInterface = (*GameService)(nil)
@@ -28,6 +30,104 @@ func NewGameService(db *sql.DB, queries *database.Queries) *GameService {
 	return &GameService{
 		db:      db,
 		queries: queries,
+	}
+}
+
+// ListPlaythroughs returns the full history, newest first. One person's history is small, so it has no pages and the
+// client can search and sort all of it.
+func (s *GameService) ListPlaythroughs(ctx context.Context, userID int64) ([]Playthrough, error) {
+	rows, err := s.queries.ListPlaythroughs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	playthroughs := make([]Playthrough, len(rows))
+	for i, row := range rows {
+		playthroughs[i] = toPlaythrough(row)
+	}
+	return playthroughs, nil
+}
+
+func toPlaythrough(row database.ListPlaythroughsRow) Playthrough {
+	p := Playthrough{
+		ID:       row.ID,
+		GameID:   row.GameID,
+		Name:     row.Name,
+		Platform: Platform(row.Platform),
+		Status:   Status(row.Status),
+		EndedOn:  row.EndedOn.Format(time.DateOnly),
+	}
+	if row.ParentName.Valid {
+		p.ParentName = &row.ParentName.String
+	}
+	if row.Score.Valid {
+		p.Score = &row.Score.Int16
+	}
+	if row.Label.Valid {
+		p.Label = &row.Label.String
+	}
+	return p
+}
+
+// GetStats returns the stats for all time and for each year, oldest first.
+func (s *GameService) GetStats(ctx context.Context, userID int64) (*StatsResponse, error) {
+	rows, err := s.queries.CountPlaythroughs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	stats := &StatsResponse{Years: []YearStats{}}
+	for _, row := range rows {
+		last := len(stats.Years) - 1
+		if last < 0 || stats.Years[last].Year != int(row.Year) {
+			stats.Years = append(stats.Years, YearStats{Year: int(row.Year)})
+			last++
+		}
+		addCount(&stats.Total, row)
+		addCount(&stats.Years[last].Stats, row)
+	}
+
+	setRates(&stats.Total)
+	for i := range stats.Years {
+		setRates(&stats.Years[i].Stats)
+	}
+	return stats, nil
+}
+
+func addCount(stats *Stats, row database.CountPlaythroughsRow) {
+	total := int(row.Total)
+	switch status := Status(row.Status); {
+	case status == StatusPaused || status == StatusDropped:
+		stats.Unfinished += total
+		return
+	case status == StatusReplayed:
+		stats.Replays += total
+	case row.IsDlc:
+		stats.DLCs += total
+	default:
+		stats.Games += total
+	}
+
+	stats.Played += total
+	if row.Score.Valid {
+		stats.Scores[row.Score.Int16-minScore] += total
+	}
+}
+
+func setRates(stats *Stats) {
+	if entries := stats.Played + stats.Unfinished; entries > 0 {
+		stats.CompletionRate = float64(stats.Played) / float64(entries)
+		stats.BailRate = float64(stats.Unfinished) / float64(entries)
+	}
+
+	var scored, sum int
+	for i, count := range stats.Scores {
+		scored += count
+		sum += (i + minScore) * count
+	}
+	if scored > 0 {
+		average := float64(sum) / float64(scored)
+		stats.AverageScore = &average
 	}
 }
 

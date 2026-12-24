@@ -33,3 +33,24 @@ FROM (
            unnest(sqlc.arg('scores')::smallint[]) AS score,
            unnest(sqlc.arg('labels')::text[]) AS label
 ) r;
+
+-- name: ListPlaythroughs :many
+SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label
+FROM playthroughs p
+JOIN games g ON g.id = p.game_id
+LEFT JOIN games parent ON parent.id = g.parent_id
+WHERE g.user_id = $1
+ORDER BY p.ended_on DESC, p.id DESC;
+
+-- name: CountPlaythroughs :many
+-- One row for each mix of year, type, status and score.
+SELECT EXTRACT(YEAR FROM p.ended_on)::int AS year,
+       (g.parent_id IS NOT NULL)::bool AS is_dlc,
+       p.status,
+       p.score,
+       COUNT(*)::int AS total
+FROM playthroughs p
+JOIN games g ON g.id = p.game_id
+WHERE g.user_id = $1
+GROUP BY 1, 2, 3, 4
+ORDER BY 1;

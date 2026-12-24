@@ -69,3 +69,39 @@ type ImportResult struct {
 	Playthroughs        int
 	SkippedPlaythroughs int
 }
+
+// Playthrough is one run of a game. ParentName is set when the game is a DLC.
+type Playthrough struct {
+	ID         int64    `json:"id"`
+	GameID     int64    `json:"game_id"`
+	Name       string   `json:"name"`
+	ParentName *string  `json:"parent_name"`
+	Platform   Platform `json:"platform"`
+	Status     Status   `json:"status"`
+	EndedOn    string   `json:"ended_on"`
+	Score      *int16   `json:"score"`
+	Label      *string  `json:"label"`
+}
+
+// Stats sums up a set of playthroughs. Played is games, DLCs and replays. The average and Scores cover only those.
+type Stats struct {
+	Played         int           `json:"played"`
+	Games          int           `json:"games"`
+	DLCs           int           `json:"dlcs"`
+	Replays        int           `json:"replays"`
+	Unfinished     int           `json:"unfinished"`
+	AverageScore   *float64      `json:"average_score"`
+	CompletionRate float64       `json:"completion_rate"`
+	BailRate       float64       `json:"bail_rate"`
+	Scores         [maxScore]int `json:"scores"` // the count for score 1 is first
+}
+
+type YearStats struct {
+	Year int `json:"year"`
+	Stats
+}
+
+type StatsResponse struct {
+	Total Stats       `json:"total"`
+	Years []YearStats `json:"years"`
+}

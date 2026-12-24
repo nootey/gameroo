@@ -108,6 +108,59 @@ func (s *GameServiceTestSuite) TestImportHistory_InvalidFileAddsNothing() {
 	}
 }
 
+func (s *GameServiceTestSuite) TestListPlaythroughs() {
+	userID := s.seedUser("test@example.com")
+	s.importHistory(userID, history())
+	s.importHistory(s.seedUser("other@example.com"), history())
+
+	list, err := s.TC.Services.GameService.ListPlaythroughs(s.Ctx, userID)
+
+	s.Require().NoError(err)
+	s.Require().Len(list, 3)
+	s.Equal("Elden Ring - Shadow of the Erdtree", list[0].Name)
+	s.Equal("Elden Ring", *list[0].ParentName)
+	s.Equal("2024-07-01", list[0].EndedOn)
+	s.Equal(int16(9), *list[0].Score)
+	s.Nil(list[0].Label)
+	s.Nil(list[1].ParentName)
+	s.Nil(list[1].Score)
+	s.Equal("Level 1", *list[1].Label)
+	s.Equal("2023-01-01", list[2].EndedOn)
+}
+
+func (s *GameServiceTestSuite) TestGetStats() {
+	userID := s.seedUser("test@example.com")
+	s.importHistory(userID, history())
+	s.importHistory(s.seedUser("other@example.com"), history())
+
+	stats, err := s.TC.Services.GameService.GetStats(s.Ctx, userID)
+
+	s.Require().NoError(err)
+	total, ten, nine := 9.5, 10.0, 9.0
+	s.Equal(&game.StatsResponse{
+		Total: game.Stats{
+			Played: 2, Games: 1, Replays: 1, Unfinished: 1, AverageScore: &total,
+			CompletionRate: 2.0 / 3, BailRate: 1.0 / 3, Scores: [10]int{8: 1, 9: 1},
+		},
+		Years: []game.YearStats{
+			{Year: 2023, Stats: game.Stats{
+				Played: 1, Games: 1, AverageScore: &ten, CompletionRate: 1, Scores: [10]int{9: 1},
+			}},
+			{Year: 2024, Stats: game.Stats{
+				Played: 1, Replays: 1, Unfinished: 1, AverageScore: &nine,
+				CompletionRate: 0.5, BailRate: 0.5, Scores: [10]int{8: 1},
+			}},
+		},
+	}, stats)
+}
+
+func (s *GameServiceTestSuite) TestGetStats_NoGames() {
+	stats, err := s.TC.Services.GameService.GetStats(s.Ctx, s.seedUser("test@example.com"))
+
+	s.Require().NoError(err)
+	s.Equal(&game.StatsResponse{Years: []game.YearStats{}}, stats)
+}
+
 // The DLC comes before its game, as it can in a file sorted by key.
 func history() *game.History {
 	ten, nine := int16(10), int16(9)

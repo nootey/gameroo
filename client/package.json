@@ -19,6 +19,7 @@
         "@primeuix/themes": "^2.0.3",
         "@regle/core": "^1.29.5",
         "@regle/rules": "^1.29.5",
+        "chart.js": "4.5.0",
         "eslint-config-prettier": "^10.1.8",
         "pinia": "^4.1.0",
         "primeicons": "^7.0.0",

@@ -6,6 +6,9 @@ packages:
   gameroo/internal/domains/user:
     interfaces:
       UserServiceInterface:
+  gameroo/internal/domains/game:
+    interfaces:
+      GameServiceInterface:
   gameroo/internal/domains/auth:
     interfaces:
       AuthServiceInterface:
