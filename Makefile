@@ -35,6 +35,10 @@ seed:
 seed-full:
 	go run cmd/seed/main.go full
 
+# Import
+import:
+	go run ./cmd/import $(user) < $(file)
+
 # Docker
 # Targets pull the published images by default; pass build=1 to build from source instead
 COMPOSE = docker compose $(if $(build),-f ./docker-compose.yaml -f ./docker-compose.build.yaml)
@@ -65,6 +69,9 @@ docker-migrate:
 
 docker-seed:
 	$(COMPOSE) run --rm $(FETCH) --entrypoint seed migrate $(or $(type),core)
+
+docker-import:
+	docker compose exec -T api import $(user) < $(file)
 
 # SQLC
 sqlc:

@@ -12,6 +12,15 @@ make seed                                # core data: roles, permissions, root u
 
 Queries live in `internal/queries/`. Run `make sqlc` after you change them.
 
+## Import a gaming history
+
+```sh
+make import user=<email of the user> file=<path to the JSON file>
+```
+
+The import adds only the games and playthroughs that the user does not have. You can run it again with the same file.
+In Docker, use `make docker-import` with the same values. The app must be running.
+
 ## Adding a new resource
 
 Each resource is a domain in `internal/domains/<name>/`, with a `handler.go`, `service.go` and `models.go`.

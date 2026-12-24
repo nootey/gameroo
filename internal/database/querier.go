@@ -11,6 +11,8 @@ import (
 type Querier interface {
 	AssignPermissionToRole(ctx context.Context, arg AssignPermissionToRoleParams) error
 	ConfirmUserEmail(ctx context.Context, id int64) error
+	CreateDLCs(ctx context.Context, arg CreateDLCsParams) ([]CreateDLCsRow, error)
+	CreateGames(ctx context.Context, arg CreateGamesParams) ([]CreateGamesRow, error)
 	CreatePermission(ctx context.Context, arg CreatePermissionParams) (Permission, error)
 	CreateRole(ctx context.Context, arg CreateRoleParams) (Role, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -19,6 +21,10 @@ type Querier interface {
 	GetRoleByName(ctx context.Context, name string) (Role, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id int64) (User, error)
+	// A score of 0 and an empty label mean no value.
+	ImportPlaythroughs(ctx context.Context, arg ImportPlaythroughsParams) (int64, error)
+	ListGameNames(ctx context.Context, userID int64) ([]ListGameNamesRow, error)
+	ListImportedPlaythroughs(ctx context.Context, userID int64) ([]ListImportedPlaythroughsRow, error)
 	ListUsersPage(ctx context.Context, arg ListUsersPageParams) ([]User, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 }

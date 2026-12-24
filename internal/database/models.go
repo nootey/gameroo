@@ -9,12 +9,34 @@ import (
 	"time"
 )
 
+type Game struct {
+	ID        int64         `json:"id"`
+	UserID    int64         `json:"user_id"`
+	ParentID  sql.NullInt64 `json:"parent_id"`
+	Name      string        `json:"name"`
+	CreatedAt time.Time     `json:"created_at"`
+	UpdatedAt time.Time     `json:"updated_at"`
+}
+
 type Permission struct {
 	ID          int64          `json:"id"`
 	Name        string         `json:"name"`
 	Description sql.NullString `json:"description"`
 	CreatedAt   time.Time      `json:"created_at"`
 	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
+type Playthrough struct {
+	ID        int64          `json:"id"`
+	GameID    int64          `json:"game_id"`
+	Platform  string         `json:"platform"`
+	Status    string         `json:"status"`
+	EndedOn   time.Time      `json:"ended_on"`
+	Score     sql.NullInt16  `json:"score"`
+	Label     sql.NullString `json:"label"`
+	ImportID  sql.NullString `json:"import_id"`
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
 }
 
 type Role struct {
