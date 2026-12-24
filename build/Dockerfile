@@ -26,6 +26,7 @@ ENV GOARCH=$TARGETARCH
 RUN go build -ldflags="-w -s" -o bin/api ./cmd/api
 RUN go build -ldflags="-w -s" -o bin/migrate ./cmd/migrate
 RUN go build -ldflags="-w -s" -o bin/seed ./cmd/seed
+RUN go build -ldflags="-w -s" -o bin/import ./cmd/import
 
 # Stage 2: Runtime
 FROM alpine:latest
@@ -39,6 +40,7 @@ RUN apk add --no-cache ca-certificates tzdata curl
 COPY --from=builder /app/bin/api /usr/local/bin/api
 COPY --from=builder /app/bin/migrate /usr/local/bin/migrate
 COPY --from=builder /app/bin/seed /usr/local/bin/seed
+COPY --from=builder /app/bin/import /usr/local/bin/import
 
 # Copy migrations (if you have them in a migrations folder)
 COPY migrations ./migrations

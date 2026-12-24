@@ -1,0 +1,242 @@
+package game
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"gameroo/internal/database"
+	"gameroo/internal/utils"
+	"strings"
+	"time"
+)
+
+const historyVersion = 1
+
+type GameServiceInterface interface {
+	ImportHistory(ctx context.Context, userID int64, history *History) (*ImportResult, error)
+}
+
+var _ GameServiceInterface = (*GameService)(nil)
+
+type GameService struct {
+	db      *sql.DB
+	queries *database.Queries
+}
+
+func NewGameService(db *sql.DB, queries *database.Queries) *GameService {
+	return &GameService{
+		db:      db,
+		queries: queries,
+	}
+}
+
+// ImportHistory adds the games and playthroughs that the user does not have yet. It never changes existing rows, so a
+// second import of the same file adds nothing.
+func (s *GameService) ImportHistory(ctx context.Context, userID int64, history *History) (*ImportResult, error) {
+	if err := validateHistory(history); err != nil {
+		return nil, fmt.Errorf("invalid history: %w", err)
+	}
+
+	names, err := s.queries.ListGameNames(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	imported, err := s.queries.ListImportedPlaythroughs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	idByName := make(map[string]int64, len(names))
+	for _, row := range names {
+		idByName[strings.ToLower(row.Name)] = row.ID
+	}
+	gameByImportID := make(map[string]int64, len(imported))
+	for _, row := range imported {
+		gameByImportID[row.ImportID] = row.GameID
+	}
+
+	idByKey := make(map[string]int64, len(history.Games))
+	var newGames, newDLCs []HistoryGame
+	for _, g := range history.Games {
+		if id, ok := findGame(g, gameByImportID, idByName); ok {
+			idByKey[g.Key] = id
+			continue
+		}
+		if g.Type == TypeDLC {
+			newDLCs = append(newDLCs, g)
+		} else {
+			newGames = append(newGames, g)
+		}
+	}
+
+	result := &ImportResult{Games: len(newGames), DLCs: len(newDLCs)}
+	err = utils.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.queries.WithTx(tx)
+
+		if err := createGames(ctx, q, userID, newGames, idByKey); err != nil {
+			return err
+		}
+		if err := createDLCs(ctx, q, userID, newDLCs, idByKey); err != nil {
+			return err
+		}
+
+		params, skipped, err := playthroughParams(history, idByKey, gameByImportID)
+		if err != nil {
+			return err
+		}
+		added, err := q.ImportPlaythroughs(ctx, params)
+		if err != nil {
+			return err
+		}
+		result.Playthroughs = int(added)
+		result.SkippedPlaythroughs = skipped
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// findGame looks at the imported playthroughs first, so a game that the user renamed is still found.
+func findGame(g HistoryGame, gameByImportID, idByName map[string]int64) (int64, bool) {
+	for _, p := range g.Playthroughs {
+		if id, ok := gameByImportID[p.ID]; ok {
+			return id, true
+		}
+	}
+	id, ok := idByName[strings.ToLower(g.Name)]
+	return id, ok
+}
+
+func createGames(ctx context.Context, q *database.Queries, userID int64, games []HistoryGame, idByKey map[string]int64) error {
+	params := database.CreateGamesParams{UserID: userID}
+	keyByName := make(map[string]string, len(games))
+	for _, g := range games {
+		params.Names = append(params.Names, g.Name)
+		keyByName[g.Name] = g.Key
+	}
+
+	rows, err := q.CreateGames(ctx, params)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		idByKey[keyByName[row.Name]] = row.ID
+	}
+	return nil
+}
+
+func createDLCs(ctx context.Context, q *database.Queries, userID int64, dlcs []HistoryGame, idByKey map[string]int64) error {
+	params := database.CreateDLCsParams{UserID: userID}
+	keyByName := make(map[string]string, len(dlcs))
+	for _, g := range dlcs {
+		params.ParentIds = append(params.ParentIds, idByKey[g.Parent])
+		params.Names = append(params.Names, g.Name)
+		keyByName[g.Name] = g.Key
+	}
+
+	rows, err := q.CreateDLCs(ctx, params)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		idByKey[keyByName[row.Name]] = row.ID
+	}
+	return nil
+}
+
+func playthroughParams(
+	history *History, idByKey, gameByImportID map[string]int64,
+) (params database.ImportPlaythroughsParams, skipped int, err error) {
+	for _, g := range history.Games {
+		for _, p := range g.Playthroughs {
+			if _, ok := gameByImportID[p.ID]; ok {
+				skipped++
+				continue
+			}
+			date, err := time.Parse(time.DateOnly, p.Date)
+			if err != nil {
+				return params, 0, err
+			}
+			var score int16
+			if p.Score != nil {
+				score = *p.Score
+			}
+			params.GameIds = append(params.GameIds, idByKey[g.Key])
+			params.ImportIds = append(params.ImportIds, p.ID)
+			params.Platforms = append(params.Platforms, string(p.Platform))
+			params.Statuses = append(params.Statuses, string(p.Status))
+			params.Dates = append(params.Dates, date)
+			params.Scores = append(params.Scores, score)
+			params.Labels = append(params.Labels, p.Label)
+		}
+	}
+	return params, skipped, nil
+}
+
+func validateHistory(history *History) error {
+	if history.Version != historyVersion {
+		return fmt.Errorf("version %d is not supported", history.Version)
+	}
+	if len(history.Games) == 0 {
+		return errors.New("no games")
+	}
+
+	typeByKey := make(map[string]Type, len(history.Games))
+	names := make(map[string]bool, len(history.Games))
+	for _, g := range history.Games {
+		name := strings.ToLower(g.Name)
+		if g.Key == "" || g.Name == "" {
+			return fmt.Errorf("game %q has no key or no name", g.Key+g.Name)
+		}
+		if _, ok := typeByKey[g.Key]; ok || names[name] {
+			return fmt.Errorf("game %q is in the file twice", g.Name)
+		}
+		typeByKey[g.Key] = g.Type
+		names[name] = true
+	}
+
+	playthroughs := make(map[string]bool)
+	for _, g := range history.Games {
+		switch g.Type {
+		case TypeGame:
+			if g.Parent != "" {
+				return fmt.Errorf("game %q has a parent", g.Name)
+			}
+		case TypeDLC:
+			if typeByKey[g.Parent] != TypeGame {
+				return fmt.Errorf("DLC %q has no game", g.Name)
+			}
+		default:
+			return fmt.Errorf("game %q has an unknown type %q", g.Name, g.Type)
+		}
+		for _, p := range g.Playthroughs {
+			if p.ID == "" || playthroughs[p.ID] {
+				return fmt.Errorf("game %q has a playthrough with a missing or repeated id %q", g.Name, p.ID)
+			}
+			playthroughs[p.ID] = true
+			if err := validatePlaythrough(p); err != nil {
+				return fmt.Errorf("game %q: %w", g.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func validatePlaythrough(p HistoryPlaythrough) error {
+	if !p.Platform.Valid() {
+		return fmt.Errorf("unknown platform %q", p.Platform)
+	}
+	if !p.Status.Valid() {
+		return fmt.Errorf("unknown status %q", p.Status)
+	}
+	if _, err := time.Parse(time.DateOnly, p.Date); err != nil {
+		return fmt.Errorf("bad date %q", p.Date)
+	}
+	if p.Score != nil && (*p.Score < minScore || *p.Score > maxScore) {
+		return fmt.Errorf("score %d is not between %d and %d", *p.Score, minScore, maxScore)
+	}
+	return nil
+}

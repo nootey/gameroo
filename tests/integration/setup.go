@@ -6,6 +6,7 @@ import (
 	"gameroo/config"
 	"gameroo/internal/database"
 	"gameroo/internal/domains/auth"
+	"gameroo/internal/domains/game"
 	"gameroo/internal/domains/user"
 	"gameroo/internal/store/seeders"
 	"gameroo/internal/tokens"
@@ -32,6 +33,7 @@ type TestContainer struct {
 type Services struct {
 	UserService *user.UserService
 	AuthService *auth.AuthService
+	GameService *game.GameService
 	// Add more services here
 }
 
@@ -105,6 +107,7 @@ func (s *ServiceIntegrationSuite) SetupSuite() {
 	// Initialize services
 	userService := user.NewUserService(queries)
 	authService := auth.NewAuthService(queries, tokenStore, captureMailer, cfg)
+	gameService := game.NewGameService(db, queries)
 
 	s.TC = &TestContainer{
 		Container: container,
@@ -115,6 +118,7 @@ func (s *ServiceIntegrationSuite) SetupSuite() {
 		Services: &Services{
 			UserService: userService,
 			AuthService: authService,
+			GameService: gameService,
 		},
 	}
 }
