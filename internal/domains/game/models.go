@@ -1,5 +1,7 @@
 package game
 
+import "gameroo/internal/apperr"
+
 type Type string
 
 const (
@@ -38,7 +40,37 @@ func (s Status) Valid() bool {
 const (
 	minScore = 1
 	maxScore = 10
+
+	maxNameLength  = 255
+	maxLabelLength = 100
 )
+
+// GameRequest adds or changes a game. A DLC has the ID of its base game.
+type GameRequest struct {
+	Name     string `json:"name"`
+	ParentID *int64 `json:"parent_id"`
+}
+
+type CreateGameResponse struct {
+	apperr.SuccessResponse
+	ID int64 `json:"id"`
+}
+
+// PlaythroughRequest adds or changes a run. The score and the label are optional. A score has at most one decimal.
+type PlaythroughRequest struct {
+	Platform Platform `json:"platform"`
+	Status   Status   `json:"status"`
+	EndedOn  string   `json:"ended_on"`
+	Score    *float64 `json:"score"`
+	Label    string   `json:"label"`
+}
+
+// Game is a game or a DLC in the list of all games. It can have no runs.
+type Game struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	ParentID *int64 `json:"parent_id"`
+}
 
 // History is the import file. Keys link a DLC to its game inside the file.
 type History struct {
@@ -58,7 +90,7 @@ type HistoryPlaythrough struct {
 	ID       string   `json:"id"`
 	Platform Platform `json:"platform"`
 	Date     string   `json:"date"`
-	Score    *int16   `json:"score"`
+	Score    *float64 `json:"score"`
 	Status   Status   `json:"status"`
 	Label    string   `json:"label"`
 }
@@ -79,7 +111,7 @@ type Playthrough struct {
 	Platform   Platform `json:"platform"`
 	Status     Status   `json:"status"`
 	EndedOn    string   `json:"ended_on"`
-	Score      *int16   `json:"score"`
+	Score      *float64 `json:"score"`
 	Label      *string  `json:"label"`
 	CoverURL   *string  `json:"cover_url"`
 }
@@ -94,7 +126,7 @@ type Stats struct {
 	AverageScore   *float64      `json:"average_score"`
 	CompletionRate float64       `json:"completion_rate"`
 	BailRate       float64       `json:"bail_rate"`
-	Scores         [maxScore]int `json:"scores"` // the count for score 1 is first
+	Scores         [maxScore]int `json:"scores"` // the count for scores 1.0 to 1.9 is first
 }
 
 type YearStats struct {
@@ -117,7 +149,7 @@ type Details struct {
 	CoverURL   *string   `json:"cover_url"`
 	Summary    *string   `json:"summary"`
 	ReleasedOn *string   `json:"released_on"`
-	Score      *int16    `json:"score"` // of the last run with a score
+	Score      *float64  `json:"score"` // of the last run with a score
 	Critics    *Rating   `json:"critics"`
 	Players    *Rating   `json:"players"`
 	Runs       []Run     `json:"runs"` // oldest first
@@ -139,8 +171,8 @@ type Run struct {
 	Platform      Platform `json:"platform"`
 	Status        Status   `json:"status"`
 	EndedOn       string   `json:"ended_on"`
-	Score         *int16   `json:"score"`
+	Score         *float64 `json:"score"`
 	Label         *string  `json:"label"`
-	ScoreChange   *int16   `json:"score_change"`
+	ScoreChange   *float64 `json:"score_change"`
 	DaysSinceLast *int     `json:"days_since_last"`
 }

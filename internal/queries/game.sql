@@ -2,6 +2,28 @@
 SELECT id, name FROM games
 WHERE user_id = $1;
 
+-- name: ListGames :many
+SELECT id, name, parent_id FROM games
+WHERE user_id = $1
+ORDER BY LOWER(name);
+
+-- name: CreateGame :one
+INSERT INTO games (user_id, parent_id, name)
+VALUES ($1, $2, $3)
+    RETURNING id;
+
+-- name: UpdateGame :exec
+UPDATE games SET name = $3, parent_id = $4, updated_at = NOW()
+WHERE id = $1 AND user_id = $2;
+
+-- name: DeleteGame :execrows
+DELETE FROM games
+WHERE id = $1 AND user_id = $2;
+
+-- name: DeleteGameDetails :exec
+DELETE FROM game_details
+WHERE game_id = $1;
+
 -- name: ListImportedPlaythroughs :many
 SELECT p.game_id, p.import_id::text AS import_id
 FROM playthroughs p
@@ -30,9 +52,27 @@ FROM (
            unnest(sqlc.arg('platforms')::text[]) AS platform,
            unnest(sqlc.arg('statuses')::text[]) AS status,
            unnest(sqlc.arg('dates')::date[]) AS ended_on,
-           unnest(sqlc.arg('scores')::smallint[]) AS score,
+           unnest(sqlc.arg('scores')::double precision[]) AS score,
            unnest(sqlc.arg('labels')::text[]) AS label
 ) r;
+
+-- name: CreatePlaythrough :execrows
+INSERT INTO playthroughs (game_id, platform, status, ended_on, score, label)
+SELECT g.id, sqlc.arg('platform'), sqlc.arg('status'), sqlc.arg('ended_on'), sqlc.narg('score'), sqlc.narg('label')
+FROM games g
+WHERE g.id = sqlc.arg('game_id') AND g.user_id = sqlc.arg('user_id');
+
+-- name: UpdatePlaythrough :execrows
+UPDATE playthroughs p
+SET platform = sqlc.arg('platform'), status = sqlc.arg('status'), ended_on = sqlc.arg('ended_on'),
+    score = sqlc.narg('score'), label = sqlc.narg('label'), updated_at = NOW()
+FROM games g
+WHERE p.id = sqlc.arg('id') AND g.id = p.game_id AND g.user_id = sqlc.arg('user_id');
+
+-- name: DeletePlaythrough :execrows
+DELETE FROM playthroughs p
+USING games g
+WHERE p.id = sqlc.arg('id') AND g.id = p.game_id AND g.user_id = sqlc.arg('user_id');
 
 -- name: ListPlaythroughs :many
 SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label,

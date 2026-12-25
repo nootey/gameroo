@@ -16,6 +16,25 @@ export interface Playthrough {
     cover_url: string | null;
 }
 
+export interface Game {
+    id: number;
+    name: string;
+    parent_id: number | null;
+}
+
+export interface GameRequest {
+    name: string;
+    parent_id: number | null;
+}
+
+export interface PlaythroughRequest {
+    platform: Platform;
+    status: PlaythroughStatus;
+    ended_on: string;
+    score: number | null;
+    label: string;
+}
+
 export interface GameRef {
     id: number;
     name: string;
@@ -54,7 +73,7 @@ export interface GameDetails {
     runs: Run[];
 }
 
-// scores holds the count for each score from 1 to 10. The rates are from 0 to 1.
+// scores holds the count for each score from 1 to 10, where 8 is 8.0 to 8.9. The rates are from 0 to 1.
 export interface Stats {
     played: number;
     games: number;

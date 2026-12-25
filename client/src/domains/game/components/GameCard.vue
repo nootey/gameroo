@@ -1,19 +1,33 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useConfirm } from "primevue/useconfirm";
 import { useGameStore } from "../../../pkg/stores/game_store.ts";
 import { useToastStore } from "../../../pkg/stores/toast_store.ts";
 import { countLabel, formatDay } from "../../../pkg/utils/game_view.ts";
 import GameCover from "./GameCover.vue";
+import GameForm from "./GameForm.vue";
+import PlaythroughForm from "./PlaythroughForm.vue";
 import RunTimeline from "./RunTimeline.vue";
 import ScoreBar from "./ScoreBar.vue";
-import type { GameDetails, Rating } from "../models.ts";
+import type { ApiMessage } from "../../../pkg/api/api_models.ts";
+import type { GameDetails, Rating, Run } from "../models.ts";
 
 const gameId = defineModel<number | null>("gameId", { required: true });
+const emit = defineEmits<{ changed: [] }>();
 
 const gameStore = useGameStore();
 const toastStore = useToastStore();
+const confirm = useConfirm();
 
 const game = ref<GameDetails | null>(null);
+
+// The forms open on top of the card. A null game or run adds a new one.
+const gameFormOpen = ref<boolean>(false);
+const editedGame = ref<GameDetails | null>(null);
+const formParentId = ref<number | null>(null);
+const runFormOpen = ref<boolean>(false);
+const editedRun = ref<Run | null>(null);
+const confirming = ref<boolean>(false);
 
 const visible = computed<boolean>({
     get: () => gameId.value !== null,
@@ -21,6 +35,8 @@ const visible = computed<boolean>({
         if (!open) gameId.value = null;
     },
 });
+// Escape goes to all open dialogs, so only the top one may listen.
+const isOnTop = computed<boolean>(() => !gameFormOpen.value && !runFormOpen.value && !confirming.value);
 const loading = computed<boolean>(() => game.value?.id !== gameId.value);
 const hasRatings = computed<boolean>(() => Boolean(game.value?.critics || game.value?.players));
 
@@ -54,6 +70,68 @@ async function getData(id: number | null): Promise<void> {
     }
 }
 
+function openGameForm(edited: GameDetails | null, parentId: number | null): void {
+    editedGame.value = edited;
+    formParentId.value = parentId;
+    gameFormOpen.value = true;
+}
+
+function openRunForm(run: Run | null): void {
+    editedRun.value = run;
+    runFormOpen.value = true;
+}
+
+async function refresh(): Promise<void> {
+    gameFormOpen.value = false;
+    runFormOpen.value = false;
+    emit("changed");
+    await getData(gameId.value);
+}
+
+function askToDelete(header: string, message: string, onAccept: () => Promise<void>): void {
+    const close = (): void => {
+        confirming.value = false;
+    };
+    confirming.value = true;
+    confirm.require({
+        header,
+        message,
+        rejectProps: { label: "Cancel" },
+        acceptProps: { label: "Delete", severity: "danger" },
+        accept: () => {
+            close();
+            void onAccept();
+        },
+        reject: close,
+        onHide: close,
+    });
+}
+
+async function send(request: Promise<ApiMessage>): Promise<boolean> {
+    try {
+        toastStore.successResponseToast(await request);
+        return true;
+    } catch (error) {
+        toastStore.errorResponseToast(error);
+        return false;
+    }
+}
+
+function deleteGame(deleted: GameDetails): void {
+    const runs = deleted.runs.length > 0 ? ` and its ${countLabel(deleted.runs.length, "run")}` : "";
+    askToDelete("Delete game", `Do you want to delete ${deleted.name}${runs}?`, async () => {
+        if (!(await send(gameStore.deleteGame(deleted.id)))) return;
+        gameId.value = null;
+        emit("changed");
+    });
+}
+
+function deleteRun(run: Run): void {
+    askToDelete("Delete run", `Do you want to delete the run of ${formatDay(run.ended_on)}?`, async () => {
+        if (await send(gameStore.deletePlaythrough(run.id))) await refresh();
+    });
+}
+
 watch(gameId, getData, { immediate: true });
 </script>
 
@@ -62,6 +140,7 @@ watch(gameId, getData, { immediate: true });
         v-model:visible="visible"
         modal
         dismissable-mask
+        :close-on-escape="isOnTop"
         :draggable="false"
         :header="loading ? 'Loading' : game?.name"
         class="mx-4 w-full max-w-2xl"
@@ -111,13 +190,28 @@ watch(gameId, getData, { immediate: true });
             </div>
 
             <section class="flex flex-col gap-3 border-t border-edge pt-5">
-                <h3 class="font-semibold text-fg">Your {{ countLabel(game.runs.length, "run") }}</h3>
-                <RunTimeline :runs="game.runs" />
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-semibold text-fg">
+                        {{ game.runs.length > 0 ? `Your ${countLabel(game.runs.length, "run")}` : "No runs yet" }}
+                    </h3>
+                    <Button label="Log a run" icon="pi pi-plus" size="small" @click="openRunForm(null)" />
+                </div>
+                <RunTimeline :runs="game.runs" @edit="openRunForm" />
             </section>
 
-            <section v-if="game.dlcs.length > 0" class="flex flex-col gap-3 border-t border-edge pt-5">
-                <h3 class="font-semibold text-fg">DLCs you played</h3>
-                <div class="flex flex-wrap gap-2">
+            <section v-if="!game.parent" class="flex flex-col gap-3 border-t border-edge pt-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-semibold text-fg">{{ game.dlcs.length > 0 ? "DLCs" : "No DLCs yet" }}</h3>
+                    <Button
+                        label="Add a DLC"
+                        icon="pi pi-plus"
+                        size="small"
+                        severity="secondary"
+                        variant="outlined"
+                        @click="openGameForm(null, game.id)"
+                    />
+                </div>
+                <div v-if="game.dlcs.length > 0" class="flex flex-wrap gap-2">
                     <Button
                         v-for="dlc in game.dlcs"
                         :key="dlc.id"
@@ -142,6 +236,46 @@ watch(gameId, getData, { immediate: true });
                     Data from IGDB
                 </a>
             </div>
+
+            <div class="flex justify-end gap-2 border-t border-edge pt-5">
+                <Button
+                    label="Delete"
+                    icon="pi pi-trash"
+                    size="small"
+                    severity="danger"
+                    variant="outlined"
+                    @click="deleteGame(game)"
+                />
+                <Button
+                    label="Edit"
+                    icon="pi pi-pencil"
+                    size="small"
+                    severity="secondary"
+                    variant="outlined"
+                    @click="openGameForm(game, game.parent?.id ?? null)"
+                />
+            </div>
         </div>
+    </Dialog>
+
+    <Dialog
+        v-model:visible="gameFormOpen"
+        modal
+        :draggable="false"
+        :header="editedGame ? 'Edit game' : 'Add a DLC'"
+        class="mx-4 w-full max-w-md"
+    >
+        <GameForm :game="editedGame" :parent-id="formParentId" @saved="refresh" />
+    </Dialog>
+
+    <Dialog
+        v-model:visible="runFormOpen"
+        modal
+        :close-on-escape="!confirming"
+        :draggable="false"
+        :header="editedRun ? 'Edit run' : 'Log a run'"
+        class="mx-4 w-full max-w-md"
+    >
+        <PlaythroughForm v-if="game" :game="game" :run="editedRun" @saved="refresh" @delete="deleteRun" />
     </Dialog>
 </template>

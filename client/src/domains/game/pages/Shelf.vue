@@ -3,17 +3,23 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useGameStore } from "../../../pkg/stores/game_store.ts";
 import { useToastStore } from "../../../pkg/stores/toast_store.ts";
-import { formatDay, PLATFORM_LABELS, STATUS_VIEWS } from "../../../pkg/utils/game_view.ts";
+import {
+    countLabel,
+    formatDay,
+    formatScore,
+    PLATFORM_LABELS,
+    PLATFORM_OPTIONS,
+    SCORE_OPTIONS,
+    STATUS_OPTIONS,
+    STATUS_VIEWS,
+    toOptions,
+} from "../../../pkg/utils/game_view.ts";
 import EmptyShelf from "../components/EmptyShelf.vue";
 import GameCard from "../components/GameCard.vue";
 import GameCover from "../components/GameCover.vue";
+import GameForm from "../components/GameForm.vue";
 import PixelSprite from "../../../pkg/components/PixelSprite.vue";
-import type { GameType, Platform, Playthrough, PlaythroughStatus } from "../models.ts";
-
-interface Option<T> {
-    label: string;
-    value: T;
-}
+import type { Game, GameType, Platform, Playthrough, PlaythroughStatus } from "../models.ts";
 
 interface Filters {
     search: string;
@@ -24,15 +30,10 @@ interface Filters {
     score: number | null;
 }
 
-const STATUS_OPTIONS = toOptions<PlaythroughStatus>(
-    Object.entries(STATUS_VIEWS).map(([value, view]) => [value as PlaythroughStatus, view.label]),
-);
-const PLATFORM_OPTIONS = toOptions<Platform>(Object.entries(PLATFORM_LABELS) as [Platform, string][]);
 const TYPE_OPTIONS = toOptions<GameType>([
     ["game", "Games"],
     ["dlc", "DLCs"],
 ]);
-const SCORE_OPTIONS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 
 const route = useRoute();
 const router = useRouter();
@@ -40,6 +41,8 @@ const gameStore = useGameStore();
 const toastStore = useToastStore();
 
 const playthroughs = ref<Playthrough[]>([]);
+const games = ref<Game[]>([]);
+const addOpen = ref<boolean>(false);
 const loading = ref<boolean>(true);
 const first = ref<number>(0);
 const filters = ref<Filters>(noFilters());
@@ -50,6 +53,12 @@ const openGame = computed<number | null>({
     set: (id) => {
         router.push({ query: id === null ? {} : { game: id } });
     },
+});
+
+// The table lists runs, so games with no runs need their own place.
+const unplayed = computed<Game[]>(() => {
+    const played = new Set(playthroughs.value.map((item) => item.game_id));
+    return games.value.filter((game) => !played.has(game.id));
 });
 
 const yearOptions = computed<string[]>(() => [...new Set(playthroughs.value.map(yearOf))]);
@@ -67,21 +76,17 @@ const shown = computed<Playthrough[]>(() => {
             (platform === null || item.platform === platform) &&
             (type === null || typeOf(item) === type) &&
             (status === null || item.status === status) &&
-            (score === null || item.score === score),
+            (score === null || (item.score !== null && Math.floor(item.score) === score)),
     );
 });
 
-const countLabel = computed<string>(() => {
-    if (!hasFilters.value) return `${playthroughs.value.length} playthroughs`;
-    return `${shown.value.length} of ${playthroughs.value.length} playthroughs`;
+const total = computed<string>(() => {
+    if (!hasFilters.value) return countLabel(playthroughs.value.length, "playthrough");
+    return `${shown.value.length} of ${countLabel(playthroughs.value.length, "playthrough")}`;
 });
 
 function noFilters(): Filters {
     return { search: "", year: null, platform: null, type: null, status: null, score: null };
-}
-
-function toOptions<T>(entries: [T, string][]): Option<T>[] {
-    return entries.map(([value, label]) => ({ value, label }));
 }
 
 function yearOf(item: Playthrough): string {
@@ -98,12 +103,18 @@ function detailOf(item: Playthrough): string {
 
 async function getData(): Promise<void> {
     try {
-        playthroughs.value = await gameStore.listPlaythroughs();
+        [playthroughs.value, games.value] = await Promise.all([gameStore.listPlaythroughs(), gameStore.listGames()]);
     } catch (error) {
         toastStore.errorResponseToast(error);
     } finally {
         loading.value = false;
     }
+}
+
+async function onAdded(id: number): Promise<void> {
+    addOpen.value = false;
+    openGame.value = id;
+    await getData();
 }
 
 watch(
@@ -119,18 +130,37 @@ onMounted(getData);
 
 <template>
     <div class="mx-auto flex w-full max-w-6xl flex-col gap-6">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h1 class="font-pixel text-4xl text-fg">Your shelf</h1>
-            <span v-if="playthroughs.length > 0" class="text-sm text-fg-muted" aria-live="polite">
-                {{ countLabel }}
-            </span>
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <h1 class="font-pixel text-4xl text-fg">Your shelf</h1>
+                <span v-if="playthroughs.length > 0" class="text-sm text-fg-muted" aria-live="polite">
+                    {{ total }}
+                </span>
+            </div>
+            <Button label="Add a game" icon="pi pi-plus" @click="addOpen = true" />
         </div>
 
         <Skeleton v-if="loading" height="32rem" border-radius="16px" />
 
-        <EmptyShelf v-else-if="playthroughs.length === 0" />
+        <EmptyShelf v-else-if="games.length === 0" />
 
-        <template v-else>
+        <section v-if="unplayed.length > 0" class="flex flex-col gap-3">
+            <h2 class="font-semibold text-fg">No runs yet</h2>
+            <div class="flex flex-wrap gap-2">
+                <Button
+                    v-for="game in unplayed"
+                    :key="game.id"
+                    :label="game.name"
+                    size="small"
+                    severity="secondary"
+                    variant="outlined"
+                    class="text-left"
+                    @click="openGame = game.id"
+                />
+            </div>
+        </section>
+
+        <template v-if="playthroughs.length > 0">
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[2fr_repeat(5,1fr)_auto]">
                 <IconField class="col-span-full lg:col-span-1">
                     <InputIcon class="pi pi-search" />
@@ -285,13 +315,19 @@ onMounted(getData);
 
                     <Column field="score" header="Score" sortable header-class="w-24 sm:w-28">
                         <template #body="{ data }">
-                            <span class="text-lg font-semibold text-fg tabular-nums">{{ data.score ?? "–" }}</span>
+                            <span class="text-lg font-semibold text-fg tabular-nums">
+                                {{ formatScore(data.score) }}
+                            </span>
                         </template>
                     </Column>
                 </DataTable>
             </div>
         </template>
 
-        <GameCard v-model:game-id="openGame" />
+        <GameCard v-model:game-id="openGame" @changed="getData" />
+
+        <Dialog v-model:visible="addOpen" modal :draggable="false" header="Add a game" class="mx-4 w-full max-w-md">
+            <GameForm :game="null" :parent-id="null" @saved="onAdded" />
+        </Dialog>
     </div>
 </template>
