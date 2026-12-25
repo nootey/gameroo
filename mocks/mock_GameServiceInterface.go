@@ -47,6 +47,273 @@ func (_m *MockGameServiceInterface) EXPECT() *MockGameServiceInterface_Expecter 
 	return &MockGameServiceInterface_Expecter{mock: &_m.Mock}
 }
 
+// CreateGame provides a mock function for the type MockGameServiceInterface
+func (_mock *MockGameServiceInterface) CreateGame(ctx context.Context, userID int64, req game.GameRequest) (int64, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateGame")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, game.GameRequest) (int64, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, game.GameRequest) int64); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64, game.GameRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockGameServiceInterface_CreateGame_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateGame'
+type MockGameServiceInterface_CreateGame_Call struct {
+	*mock.Call
+}
+
+// CreateGame is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - req game.GameRequest
+func (_e *MockGameServiceInterface_Expecter) CreateGame(ctx any, userID any, req any) *MockGameServiceInterface_CreateGame_Call {
+	return &MockGameServiceInterface_CreateGame_Call{Call: _e.mock.On("CreateGame", ctx, userID, req)}
+}
+
+func (_c *MockGameServiceInterface_CreateGame_Call) Run(run func(ctx context.Context, userID int64, req game.GameRequest)) *MockGameServiceInterface_CreateGame_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 game.GameRequest
+		if args[2] != nil {
+			arg2 = args[2].(game.GameRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGameServiceInterface_CreateGame_Call) Return(n int64, err error) *MockGameServiceInterface_CreateGame_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockGameServiceInterface_CreateGame_Call) RunAndReturn(run func(ctx context.Context, userID int64, req game.GameRequest) (int64, error)) *MockGameServiceInterface_CreateGame_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreatePlaythrough provides a mock function for the type MockGameServiceInterface
+func (_mock *MockGameServiceInterface) CreatePlaythrough(ctx context.Context, userID int64, gameID int64, req game.PlaythroughRequest) error {
+	ret := _mock.Called(ctx, userID, gameID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreatePlaythrough")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64, game.PlaythroughRequest) error); ok {
+		r0 = returnFunc(ctx, userID, gameID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockGameServiceInterface_CreatePlaythrough_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreatePlaythrough'
+type MockGameServiceInterface_CreatePlaythrough_Call struct {
+	*mock.Call
+}
+
+// CreatePlaythrough is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - gameID int64
+//   - req game.PlaythroughRequest
+func (_e *MockGameServiceInterface_Expecter) CreatePlaythrough(ctx any, userID any, gameID any, req any) *MockGameServiceInterface_CreatePlaythrough_Call {
+	return &MockGameServiceInterface_CreatePlaythrough_Call{Call: _e.mock.On("CreatePlaythrough", ctx, userID, gameID, req)}
+}
+
+func (_c *MockGameServiceInterface_CreatePlaythrough_Call) Run(run func(ctx context.Context, userID int64, gameID int64, req game.PlaythroughRequest)) *MockGameServiceInterface_CreatePlaythrough_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 game.PlaythroughRequest
+		if args[3] != nil {
+			arg3 = args[3].(game.PlaythroughRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGameServiceInterface_CreatePlaythrough_Call) Return(err error) *MockGameServiceInterface_CreatePlaythrough_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockGameServiceInterface_CreatePlaythrough_Call) RunAndReturn(run func(ctx context.Context, userID int64, gameID int64, req game.PlaythroughRequest) error) *MockGameServiceInterface_CreatePlaythrough_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteGame provides a mock function for the type MockGameServiceInterface
+func (_mock *MockGameServiceInterface) DeleteGame(ctx context.Context, userID int64, gameID int64) error {
+	ret := _mock.Called(ctx, userID, gameID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteGame")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64) error); ok {
+		r0 = returnFunc(ctx, userID, gameID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockGameServiceInterface_DeleteGame_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteGame'
+type MockGameServiceInterface_DeleteGame_Call struct {
+	*mock.Call
+}
+
+// DeleteGame is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - gameID int64
+func (_e *MockGameServiceInterface_Expecter) DeleteGame(ctx any, userID any, gameID any) *MockGameServiceInterface_DeleteGame_Call {
+	return &MockGameServiceInterface_DeleteGame_Call{Call: _e.mock.On("DeleteGame", ctx, userID, gameID)}
+}
+
+func (_c *MockGameServiceInterface_DeleteGame_Call) Run(run func(ctx context.Context, userID int64, gameID int64)) *MockGameServiceInterface_DeleteGame_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGameServiceInterface_DeleteGame_Call) Return(err error) *MockGameServiceInterface_DeleteGame_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockGameServiceInterface_DeleteGame_Call) RunAndReturn(run func(ctx context.Context, userID int64, gameID int64) error) *MockGameServiceInterface_DeleteGame_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeletePlaythrough provides a mock function for the type MockGameServiceInterface
+func (_mock *MockGameServiceInterface) DeletePlaythrough(ctx context.Context, userID int64, playthroughID int64) error {
+	ret := _mock.Called(ctx, userID, playthroughID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeletePlaythrough")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64) error); ok {
+		r0 = returnFunc(ctx, userID, playthroughID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockGameServiceInterface_DeletePlaythrough_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeletePlaythrough'
+type MockGameServiceInterface_DeletePlaythrough_Call struct {
+	*mock.Call
+}
+
+// DeletePlaythrough is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - playthroughID int64
+func (_e *MockGameServiceInterface_Expecter) DeletePlaythrough(ctx any, userID any, playthroughID any) *MockGameServiceInterface_DeletePlaythrough_Call {
+	return &MockGameServiceInterface_DeletePlaythrough_Call{Call: _e.mock.On("DeletePlaythrough", ctx, userID, playthroughID)}
+}
+
+func (_c *MockGameServiceInterface_DeletePlaythrough_Call) Run(run func(ctx context.Context, userID int64, playthroughID int64)) *MockGameServiceInterface_DeletePlaythrough_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGameServiceInterface_DeletePlaythrough_Call) Return(err error) *MockGameServiceInterface_DeletePlaythrough_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockGameServiceInterface_DeletePlaythrough_Call) RunAndReturn(run func(ctx context.Context, userID int64, playthroughID int64) error) *MockGameServiceInterface_DeletePlaythrough_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetGame provides a mock function for the type MockGameServiceInterface
 func (_mock *MockGameServiceInterface) GetGame(ctx context.Context, userID int64, gameID int64) (*game.Details, error) {
 	ret := _mock.Called(ctx, userID, gameID)
@@ -263,6 +530,74 @@ func (_c *MockGameServiceInterface_ImportHistory_Call) RunAndReturn(run func(ctx
 	return _c
 }
 
+// ListGames provides a mock function for the type MockGameServiceInterface
+func (_mock *MockGameServiceInterface) ListGames(ctx context.Context, userID int64) ([]game.Game, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListGames")
+	}
+
+	var r0 []game.Game
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) ([]game.Game, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) []game.Game); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]game.Game)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int64) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockGameServiceInterface_ListGames_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListGames'
+type MockGameServiceInterface_ListGames_Call struct {
+	*mock.Call
+}
+
+// ListGames is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+func (_e *MockGameServiceInterface_Expecter) ListGames(ctx any, userID any) *MockGameServiceInterface_ListGames_Call {
+	return &MockGameServiceInterface_ListGames_Call{Call: _e.mock.On("ListGames", ctx, userID)}
+}
+
+func (_c *MockGameServiceInterface_ListGames_Call) Run(run func(ctx context.Context, userID int64)) *MockGameServiceInterface_ListGames_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGameServiceInterface_ListGames_Call) Return(games []game.Game, err error) *MockGameServiceInterface_ListGames_Call {
+	_c.Call.Return(games, err)
+	return _c
+}
+
+func (_c *MockGameServiceInterface_ListGames_Call) RunAndReturn(run func(ctx context.Context, userID int64) ([]game.Game, error)) *MockGameServiceInterface_ListGames_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListPlaythroughs provides a mock function for the type MockGameServiceInterface
 func (_mock *MockGameServiceInterface) ListPlaythroughs(ctx context.Context, userID int64) ([]game.Playthrough, error) {
 	ret := _mock.Called(ctx, userID)
@@ -327,6 +662,144 @@ func (_c *MockGameServiceInterface_ListPlaythroughs_Call) Return(playthroughs []
 }
 
 func (_c *MockGameServiceInterface_ListPlaythroughs_Call) RunAndReturn(run func(ctx context.Context, userID int64) ([]game.Playthrough, error)) *MockGameServiceInterface_ListPlaythroughs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateGame provides a mock function for the type MockGameServiceInterface
+func (_mock *MockGameServiceInterface) UpdateGame(ctx context.Context, userID int64, gameID int64, req game.GameRequest) error {
+	ret := _mock.Called(ctx, userID, gameID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateGame")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64, game.GameRequest) error); ok {
+		r0 = returnFunc(ctx, userID, gameID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockGameServiceInterface_UpdateGame_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateGame'
+type MockGameServiceInterface_UpdateGame_Call struct {
+	*mock.Call
+}
+
+// UpdateGame is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - gameID int64
+//   - req game.GameRequest
+func (_e *MockGameServiceInterface_Expecter) UpdateGame(ctx any, userID any, gameID any, req any) *MockGameServiceInterface_UpdateGame_Call {
+	return &MockGameServiceInterface_UpdateGame_Call{Call: _e.mock.On("UpdateGame", ctx, userID, gameID, req)}
+}
+
+func (_c *MockGameServiceInterface_UpdateGame_Call) Run(run func(ctx context.Context, userID int64, gameID int64, req game.GameRequest)) *MockGameServiceInterface_UpdateGame_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 game.GameRequest
+		if args[3] != nil {
+			arg3 = args[3].(game.GameRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGameServiceInterface_UpdateGame_Call) Return(err error) *MockGameServiceInterface_UpdateGame_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockGameServiceInterface_UpdateGame_Call) RunAndReturn(run func(ctx context.Context, userID int64, gameID int64, req game.GameRequest) error) *MockGameServiceInterface_UpdateGame_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdatePlaythrough provides a mock function for the type MockGameServiceInterface
+func (_mock *MockGameServiceInterface) UpdatePlaythrough(ctx context.Context, userID int64, playthroughID int64, req game.PlaythroughRequest) error {
+	ret := _mock.Called(ctx, userID, playthroughID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdatePlaythrough")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int64, int64, game.PlaythroughRequest) error); ok {
+		r0 = returnFunc(ctx, userID, playthroughID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockGameServiceInterface_UpdatePlaythrough_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdatePlaythrough'
+type MockGameServiceInterface_UpdatePlaythrough_Call struct {
+	*mock.Call
+}
+
+// UpdatePlaythrough is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID int64
+//   - playthroughID int64
+//   - req game.PlaythroughRequest
+func (_e *MockGameServiceInterface_Expecter) UpdatePlaythrough(ctx any, userID any, playthroughID any, req any) *MockGameServiceInterface_UpdatePlaythrough_Call {
+	return &MockGameServiceInterface_UpdatePlaythrough_Call{Call: _e.mock.On("UpdatePlaythrough", ctx, userID, playthroughID, req)}
+}
+
+func (_c *MockGameServiceInterface_UpdatePlaythrough_Call) Run(run func(ctx context.Context, userID int64, playthroughID int64, req game.PlaythroughRequest)) *MockGameServiceInterface_UpdatePlaythrough_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 game.PlaythroughRequest
+		if args[3] != nil {
+			arg3 = args[3].(game.PlaythroughRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGameServiceInterface_UpdatePlaythrough_Call) Return(err error) *MockGameServiceInterface_UpdatePlaythrough_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockGameServiceInterface_UpdatePlaythrough_Call) RunAndReturn(run func(ctx context.Context, userID int64, playthroughID int64, req game.PlaythroughRequest) error) *MockGameServiceInterface_UpdatePlaythrough_Call {
 	_c.Call.Return(run)
 	return _c
 }

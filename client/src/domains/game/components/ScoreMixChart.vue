@@ -34,7 +34,7 @@ const options = computed<ChartOptions<"bar">>(() =>
             legend: { display: false },
             tooltip: {
                 ...tooltipStyle(colors.value),
-                callbacks: { title: (items: TooltipItem<"bar">[]) => `Score ${items[0].label}` },
+                callbacks: { title: (items: TooltipItem<"bar">[]) => `Score ${rangeOf(items[0].dataIndex + 1)}` },
             },
         },
         scales: {
@@ -49,6 +49,10 @@ const options = computed<ChartOptions<"bar">>(() =>
 );
 
 const plugins = computed<Plugin[]>(() => [barValues(colors.value.text)]);
+
+function rangeOf(score: number): string {
+    return score === 10 ? "10.0" : `${score}.0 to ${score}.9`;
+}
 
 function onLoaded(loaded: Chart<"bar">): void {
     chart = loaded;

@@ -27,11 +27,11 @@ ORDER BY 1
 `
 
 type CountPlaythroughsRow struct {
-	Year   int32         `json:"year"`
-	IsDlc  bool          `json:"is_dlc"`
-	Status string        `json:"status"`
-	Score  sql.NullInt16 `json:"score"`
-	Total  int32         `json:"total"`
+	Year   int32           `json:"year"`
+	IsDlc  bool            `json:"is_dlc"`
+	Status string          `json:"status"`
+	Score  sql.NullFloat64 `json:"score"`
+	Total  int32           `json:"total"`
 }
 
 // One row for each mix of year, type, status and score.
@@ -106,6 +106,25 @@ func (q *Queries) CreateDLCs(ctx context.Context, arg CreateDLCsParams) ([]Creat
 	return items, nil
 }
 
+const createGame = `-- name: CreateGame :one
+INSERT INTO games (user_id, parent_id, name)
+VALUES ($1, $2, $3)
+    RETURNING id
+`
+
+type CreateGameParams struct {
+	UserID   int64         `json:"user_id"`
+	ParentID sql.NullInt64 `json:"parent_id"`
+	Name     string        `json:"name"`
+}
+
+func (q *Queries) CreateGame(ctx context.Context, arg CreateGameParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, createGame, arg.UserID, arg.ParentID, arg.Name)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createGames = `-- name: CreateGames :many
 INSERT INTO games (user_id, name)
 SELECT $1::bigint, unnest($2::text[])
@@ -143,6 +162,86 @@ func (q *Queries) CreateGames(ctx context.Context, arg CreateGamesParams) ([]Cre
 		return nil, err
 	}
 	return items, nil
+}
+
+const createPlaythrough = `-- name: CreatePlaythrough :execrows
+INSERT INTO playthroughs (game_id, platform, status, ended_on, score, label)
+SELECT g.id, $1, $2, $3, $4, $5
+FROM games g
+WHERE g.id = $6 AND g.user_id = $7
+`
+
+type CreatePlaythroughParams struct {
+	Platform string          `json:"platform"`
+	Status   string          `json:"status"`
+	EndedOn  time.Time       `json:"ended_on"`
+	Score    sql.NullFloat64 `json:"score"`
+	Label    sql.NullString  `json:"label"`
+	GameID   int64           `json:"game_id"`
+	UserID   int64           `json:"user_id"`
+}
+
+func (q *Queries) CreatePlaythrough(ctx context.Context, arg CreatePlaythroughParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createPlaythrough,
+		arg.Platform,
+		arg.Status,
+		arg.EndedOn,
+		arg.Score,
+		arg.Label,
+		arg.GameID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteGame = `-- name: DeleteGame :execrows
+DELETE FROM games
+WHERE id = $1 AND user_id = $2
+`
+
+type DeleteGameParams struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"user_id"`
+}
+
+func (q *Queries) DeleteGame(ctx context.Context, arg DeleteGameParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteGame, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteGameDetails = `-- name: DeleteGameDetails :exec
+DELETE FROM game_details
+WHERE game_id = $1
+`
+
+func (q *Queries) DeleteGameDetails(ctx context.Context, gameID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteGameDetails, gameID)
+	return err
+}
+
+const deletePlaythrough = `-- name: DeletePlaythrough :execrows
+DELETE FROM playthroughs p
+USING games g
+WHERE p.id = $1 AND g.id = p.game_id AND g.user_id = $2
+`
+
+type DeletePlaythroughParams struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"user_id"`
+}
+
+func (q *Queries) DeletePlaythrough(ctx context.Context, arg DeletePlaythroughParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePlaythrough, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getGame = `-- name: GetGame :one
@@ -205,7 +304,7 @@ FROM (
            unnest($3::text[]) AS platform,
            unnest($4::text[]) AS status,
            unnest($5::date[]) AS ended_on,
-           unnest($6::smallint[]) AS score,
+           unnest($6::double precision[]) AS score,
            unnest($7::text[]) AS label
 ) r
 `
@@ -216,7 +315,7 @@ type ImportPlaythroughsParams struct {
 	Platforms []string    `json:"platforms"`
 	Statuses  []string    `json:"statuses"`
 	Dates     []time.Time `json:"dates"`
-	Scores    []int16     `json:"scores"`
+	Scores    []float64   `json:"scores"`
 	Labels    []string    `json:"labels"`
 }
 
@@ -312,12 +411,12 @@ ORDER BY ended_on, id
 `
 
 type ListGameRunsRow struct {
-	ID       int64          `json:"id"`
-	Platform string         `json:"platform"`
-	Status   string         `json:"status"`
-	EndedOn  time.Time      `json:"ended_on"`
-	Score    sql.NullInt16  `json:"score"`
-	Label    sql.NullString `json:"label"`
+	ID       int64           `json:"id"`
+	Platform string          `json:"platform"`
+	Status   string          `json:"status"`
+	EndedOn  time.Time       `json:"ended_on"`
+	Score    sql.NullFloat64 `json:"score"`
+	Label    sql.NullString  `json:"label"`
 }
 
 func (q *Queries) ListGameRuns(ctx context.Context, gameID int64) ([]ListGameRunsRow, error) {
@@ -337,6 +436,41 @@ func (q *Queries) ListGameRuns(ctx context.Context, gameID int64) ([]ListGameRun
 			&i.Score,
 			&i.Label,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGames = `-- name: ListGames :many
+SELECT id, name, parent_id FROM games
+WHERE user_id = $1
+ORDER BY LOWER(name)
+`
+
+type ListGamesRow struct {
+	ID       int64         `json:"id"`
+	Name     string        `json:"name"`
+	ParentID sql.NullInt64 `json:"parent_id"`
+}
+
+func (q *Queries) ListGames(ctx context.Context, userID int64) ([]ListGamesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGames, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGamesRow
+	for rows.Next() {
+		var i ListGamesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.ParentID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -444,16 +578,16 @@ ORDER BY p.ended_on DESC, p.id DESC
 `
 
 type ListPlaythroughsRow struct {
-	ID         int64          `json:"id"`
-	GameID     int64          `json:"game_id"`
-	Name       string         `json:"name"`
-	ParentName sql.NullString `json:"parent_name"`
-	Platform   string         `json:"platform"`
-	Status     string         `json:"status"`
-	EndedOn    time.Time      `json:"ended_on"`
-	Score      sql.NullInt16  `json:"score"`
-	Label      sql.NullString `json:"label"`
-	CoverID    sql.NullString `json:"cover_id"`
+	ID         int64           `json:"id"`
+	GameID     int64           `json:"game_id"`
+	Name       string          `json:"name"`
+	ParentName sql.NullString  `json:"parent_name"`
+	Platform   string          `json:"platform"`
+	Status     string          `json:"status"`
+	EndedOn    time.Time       `json:"ended_on"`
+	Score      sql.NullFloat64 `json:"score"`
+	Label      sql.NullString  `json:"label"`
+	CoverID    sql.NullString  `json:"cover_id"`
 }
 
 func (q *Queries) ListPlaythroughs(ctx context.Context, userID int64) ([]ListPlaythroughsRow, error) {
@@ -551,4 +685,60 @@ func (q *Queries) SaveGameDetails(ctx context.Context, arg SaveGameDetailsParams
 		pq.Array(arg.UserCounts),
 	)
 	return err
+}
+
+const updateGame = `-- name: UpdateGame :exec
+UPDATE games SET name = $3, parent_id = $4, updated_at = NOW()
+WHERE id = $1 AND user_id = $2
+`
+
+type UpdateGameParams struct {
+	ID       int64         `json:"id"`
+	UserID   int64         `json:"user_id"`
+	Name     string        `json:"name"`
+	ParentID sql.NullInt64 `json:"parent_id"`
+}
+
+func (q *Queries) UpdateGame(ctx context.Context, arg UpdateGameParams) error {
+	_, err := q.db.ExecContext(ctx, updateGame,
+		arg.ID,
+		arg.UserID,
+		arg.Name,
+		arg.ParentID,
+	)
+	return err
+}
+
+const updatePlaythrough = `-- name: UpdatePlaythrough :execrows
+UPDATE playthroughs p
+SET platform = $1, status = $2, ended_on = $3,
+    score = $4, label = $5, updated_at = NOW()
+FROM games g
+WHERE p.id = $6 AND g.id = p.game_id AND g.user_id = $7
+`
+
+type UpdatePlaythroughParams struct {
+	Platform string          `json:"platform"`
+	Status   string          `json:"status"`
+	EndedOn  time.Time       `json:"ended_on"`
+	Score    sql.NullFloat64 `json:"score"`
+	Label    sql.NullString  `json:"label"`
+	ID       int64           `json:"id"`
+	UserID   int64           `json:"user_id"`
+}
+
+func (q *Queries) UpdatePlaythrough(ctx context.Context, arg UpdatePlaythroughParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updatePlaythrough,
+		arg.Platform,
+		arg.Status,
+		arg.EndedOn,
+		arg.Score,
+		arg.Label,
+		arg.ID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

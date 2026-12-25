@@ -41,16 +41,16 @@ type Permission struct {
 }
 
 type Playthrough struct {
-	ID        int64          `json:"id"`
-	GameID    int64          `json:"game_id"`
-	Platform  string         `json:"platform"`
-	Status    string         `json:"status"`
-	EndedOn   time.Time      `json:"ended_on"`
-	Score     sql.NullInt16  `json:"score"`
-	Label     sql.NullString `json:"label"`
-	ImportID  sql.NullString `json:"import_id"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
+	ID        int64           `json:"id"`
+	GameID    int64           `json:"game_id"`
+	Platform  string          `json:"platform"`
+	Status    string          `json:"status"`
+	EndedOn   time.Time       `json:"ended_on"`
+	Score     sql.NullFloat64 `json:"score"`
+	Label     sql.NullString  `json:"label"`
+	ImportID  sql.NullString  `json:"import_id"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 type Role struct {

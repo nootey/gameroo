@@ -9,6 +9,7 @@ import (
 	"gameroo/mocks"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -51,7 +52,11 @@ func (suite *GameHandlerTestSuite) SetupTest() {
 }
 
 func (suite *GameHandlerTestSuite) get(path string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, path, nil)
+	return suite.send(http.MethodGet, path, "")
+}
+
+func (suite *GameHandlerTestSuite) send(method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.AddCookie(&http.Cookie{Name: sessions.CookieName, Value: suite.sessionID})
 	w := httptest.NewRecorder()
 	suite.router.ServeHTTP(w, req)
@@ -59,7 +64,7 @@ func (suite *GameHandlerTestSuite) get(path string) *httptest.ResponseRecorder {
 }
 
 func (suite *GameHandlerTestSuite) TestListPlaythroughs() {
-	parent, score := "Elden Ring", int16(9)
+	parent, score := "Elden Ring", 9.5
 	suite.mockService.EXPECT().ListPlaythroughs(mock.Anything, testUserID).Return([]game.Playthrough{{
 		ID: 1, GameID: 2, Name: "Shadow of the Erdtree", ParentName: &parent, Platform: game.PlatformPC,
 		Status: game.StatusCompleted, EndedOn: "2024-07-01", Score: &score,
@@ -69,7 +74,7 @@ func (suite *GameHandlerTestSuite) TestListPlaythroughs() {
 
 	suite.Equal(http.StatusOK, w.Code)
 	suite.JSONEq(`[{"id":1,"game_id":2,"name":"Shadow of the Erdtree","parent_name":"Elden Ring","platform":"pc",
-		"status":"completed","ended_on":"2024-07-01","score":9,"label":null,"cover_url":null}]`, w.Body.String())
+		"status":"completed","ended_on":"2024-07-01","score":9.5,"label":null,"cover_url":null}]`, w.Body.String())
 }
 
 func (suite *GameHandlerTestSuite) TestGetStats() {
@@ -112,4 +117,81 @@ func (suite *GameHandlerTestSuite) TestNoUser() {
 	suite.Equal(http.StatusUnauthorized, suite.get("/open/playthroughs").Code)
 	suite.Equal(http.StatusUnauthorized, suite.get("/open/stats").Code)
 	suite.Equal(http.StatusUnauthorized, suite.get("/open/7").Code)
+}
+
+func (suite *GameHandlerTestSuite) TestListGames() {
+	parentID := int64(1)
+	suite.mockService.EXPECT().ListGames(mock.Anything, testUserID).
+		Return([]game.Game{{ID: 1, Name: "Hades"}, {ID: 2, Name: "Hades DLC", ParentID: &parentID}}, nil).Once()
+
+	w := suite.get("/games")
+
+	suite.Equal(http.StatusOK, w.Code)
+	suite.JSONEq(`[{"id":1,"name":"Hades","parent_id":null},{"id":2,"name":"Hades DLC","parent_id":1}]`, w.Body.String())
+}
+
+func (suite *GameHandlerTestSuite) TestCreateGame() {
+	parentID := int64(1)
+	suite.mockService.EXPECT().CreateGame(mock.Anything, testUserID, game.GameRequest{Name: "Hades DLC", ParentID: &parentID}).
+		Return(int64(2), nil).Once()
+
+	w := suite.send(http.MethodPost, "/games", `{"name":"Hades DLC","parent_id":1}`)
+
+	suite.Equal(http.StatusCreated, w.Code)
+	suite.JSONEq(`{"title":"Success","message":"Game added.","id":2}`, w.Body.String())
+}
+
+func (suite *GameHandlerTestSuite) TestUpdateAndDeleteGame() {
+	suite.mockService.EXPECT().UpdateGame(mock.Anything, testUserID, int64(7), game.GameRequest{Name: "Hades"}).Return(nil).Once()
+	suite.mockService.EXPECT().DeleteGame(mock.Anything, testUserID, int64(7)).Return(nil).Once()
+
+	suite.Equal(http.StatusOK, suite.send(http.MethodPut, "/games/7", `{"name":"Hades","parent_id":null}`).Code)
+	suite.Equal(http.StatusOK, suite.send(http.MethodDelete, "/games/7", "").Code)
+}
+
+func (suite *GameHandlerTestSuite) TestWritePlaythroughs() {
+	score := 8.5
+	body := `{"platform":"pc","status":"completed","ended_on":"2026-01-01","score":8.5,"label":"Coop"}`
+	req := game.PlaythroughRequest{
+		Platform: game.PlatformPC, Status: game.StatusCompleted, EndedOn: "2026-01-01", Score: &score, Label: "Coop",
+	}
+	suite.mockService.EXPECT().CreatePlaythrough(mock.Anything, testUserID, int64(7), req).Return(nil).Once()
+	suite.mockService.EXPECT().UpdatePlaythrough(mock.Anything, testUserID, int64(3), req).Return(nil).Once()
+	suite.mockService.EXPECT().DeletePlaythrough(mock.Anything, testUserID, int64(3)).Return(nil).Once()
+
+	suite.Equal(http.StatusCreated, suite.send(http.MethodPost, "/games/7/playthroughs", body).Code)
+	suite.Equal(http.StatusOK, suite.send(http.MethodPut, "/games/playthroughs/3", body).Code)
+	suite.Equal(http.StatusOK, suite.send(http.MethodDelete, "/games/playthroughs/3", "").Code)
+}
+
+func (suite *GameHandlerTestSuite) TestWrites_BadRequest() {
+	tests := []struct{ method, path, body string }{
+		{http.MethodPost, "/games", "{"},
+		{http.MethodPut, "/games/7", "{"},
+		{http.MethodPut, "/games/abc", "{}"},
+		{http.MethodDelete, "/games/abc", ""},
+		{http.MethodPost, "/games/7/playthroughs", "{"},
+		{http.MethodPost, "/games/abc/playthroughs", "{}"},
+		{http.MethodPut, "/games/playthroughs/3", "{"},
+		{http.MethodPut, "/games/playthroughs/abc", "{}"},
+		{http.MethodDelete, "/games/playthroughs/abc", ""},
+	}
+	for _, tt := range tests {
+		suite.Equal(http.StatusBadRequest, suite.send(tt.method, tt.path, tt.body).Code, tt.method+" "+tt.path)
+	}
+}
+
+func (suite *GameHandlerTestSuite) TestWrites_NoUser() {
+	tests := []struct{ method, path string }{
+		{http.MethodGet, "/open"},
+		{http.MethodPost, "/open"},
+		{http.MethodPut, "/open/7"},
+		{http.MethodDelete, "/open/7"},
+		{http.MethodPost, "/open/7/playthroughs"},
+		{http.MethodPut, "/open/playthroughs/3"},
+		{http.MethodDelete, "/open/playthroughs/3"},
+	}
+	for _, tt := range tests {
+		suite.Equal(http.StatusUnauthorized, suite.send(tt.method, tt.path, "{}").Code, tt.method+" "+tt.path)
+	}
 }

@@ -15,10 +15,15 @@ type Querier interface {
 	// One row for each mix of year, type, status and score.
 	CountPlaythroughs(ctx context.Context, userID int64) ([]CountPlaythroughsRow, error)
 	CreateDLCs(ctx context.Context, arg CreateDLCsParams) ([]CreateDLCsRow, error)
+	CreateGame(ctx context.Context, arg CreateGameParams) (int64, error)
 	CreateGames(ctx context.Context, arg CreateGamesParams) ([]CreateGamesRow, error)
 	CreatePermission(ctx context.Context, arg CreatePermissionParams) (Permission, error)
+	CreatePlaythrough(ctx context.Context, arg CreatePlaythroughParams) (int64, error)
 	CreateRole(ctx context.Context, arg CreateRoleParams) (Role, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	DeleteGame(ctx context.Context, arg DeleteGameParams) (int64, error)
+	DeleteGameDetails(ctx context.Context, gameID int64) error
+	DeletePlaythrough(ctx context.Context, arg DeletePlaythroughParams) (int64, error)
 	GetDefaultRole(ctx context.Context) (Role, error)
 	GetGame(ctx context.Context, arg GetGameParams) (GetGameRow, error)
 	GetPermissionByName(ctx context.Context, name string) (Permission, error)
@@ -30,12 +35,15 @@ type Querier interface {
 	ListGameDLCs(ctx context.Context, parentID sql.NullInt64) ([]ListGameDLCsRow, error)
 	ListGameNames(ctx context.Context, userID int64) ([]ListGameNamesRow, error)
 	ListGameRuns(ctx context.Context, gameID int64) ([]ListGameRunsRow, error)
+	ListGames(ctx context.Context, userID int64) ([]ListGamesRow, error)
 	ListGamesToSync(ctx context.Context, limit int32) ([]ListGamesToSyncRow, error)
 	ListImportedPlaythroughs(ctx context.Context, userID int64) ([]ListImportedPlaythroughsRow, error)
 	ListPlaythroughs(ctx context.Context, userID int64) ([]ListPlaythroughsRow, error)
 	ListUsersPage(ctx context.Context, arg ListUsersPageParams) ([]User, error)
 	// A 0 and an empty text mean no value.
 	SaveGameDetails(ctx context.Context, arg SaveGameDetailsParams) error
+	UpdateGame(ctx context.Context, arg UpdateGameParams) error
+	UpdatePlaythrough(ctx context.Context, arg UpdatePlaythroughParams) (int64, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 }
 

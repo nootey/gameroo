@@ -19,6 +19,7 @@ make import user=<email of the user> file=<path to the JSON file>
 ```
 
 The import adds only the games and playthroughs that the user does not have. You can run it again with the same file.
+A game or a playthrough that you deleted in the app comes back when you run it again.
 In Docker, use `make docker-import` with the same values. The app must be running.
 
 ## Covers and ratings

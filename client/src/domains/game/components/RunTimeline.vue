@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { formatDay, formatGap, PLATFORM_LABELS, STATUS_VIEWS } from "../../../pkg/utils/game_view.ts";
+import { formatDay, formatGap, formatScore, PLATFORM_LABELS, STATUS_VIEWS } from "../../../pkg/utils/game_view.ts";
 import type { Run } from "../models.ts";
 
 interface ChangeView {
@@ -10,6 +10,7 @@ interface ChangeView {
 }
 
 const props = defineProps<{ runs: Run[] }>();
+const emit = defineEmits<{ edit: [run: Run] }>();
 
 const newestFirst = computed<Run[]>(() => [...props.runs].reverse());
 
@@ -19,13 +20,13 @@ const summary = computed<string | null>(() => {
 
     const first = scores[0];
     const last = scores[scores.length - 1];
-    if (first === last) return `Your score is still ${last}, the same as the first time.`;
-    return `Your score went ${last > first ? "up" : "down"} from ${first} to ${last}.`;
+    if (first === last) return `Your score is still ${formatScore(last)}, the same as the first time.`;
+    return `Your score went ${last > first ? "up" : "down"} from ${formatScore(first)} to ${formatScore(last)}.`;
 });
 
 function changeView(change: number): ChangeView {
-    if (change > 0) return { text: `+${change}`, icon: "pi pi-arrow-up", severity: "success" };
-    if (change < 0) return { text: String(change), icon: "pi pi-arrow-down", severity: "danger" };
+    if (change > 0) return { text: `+${formatScore(change)}`, icon: "pi pi-arrow-up", severity: "success" };
+    if (change < 0) return { text: formatScore(change), icon: "pi pi-arrow-down", severity: "danger" };
     return { text: "Same score", icon: "pi pi-equals", severity: "secondary" };
 }
 
@@ -60,9 +61,19 @@ function detailOf(run: Run): string {
                             :icon="changeView(run.score_change).icon"
                             :severity="changeView(run.score_change).severity"
                         />
-                        <span class="w-6 text-right text-lg leading-7 font-semibold text-fg tabular-nums">
-                            {{ run.score ?? "–" }}
+                        <span class="w-9 text-right text-lg leading-7 font-semibold text-fg tabular-nums">
+                            {{ formatScore(run.score) }}
                         </span>
+                        <Button
+                            icon="pi pi-pencil"
+                            text
+                            rounded
+                            size="small"
+                            severity="secondary"
+                            class="size-7"
+                            :aria-label="`Edit the run of ${formatDay(run.ended_on)}`"
+                            @click="emit('edit', run)"
+                        />
                     </div>
                 </div>
             </li>

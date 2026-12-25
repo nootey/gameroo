@@ -9,19 +9,35 @@ import (
 	"gameroo/internal/database"
 	"gameroo/internal/igdb"
 	"gameroo/internal/utils"
+	"math"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const historyVersion = 1
 
-var errGameNotFound = apperr.New(apperr.KindNotFound, "game not found")
+var (
+	errGameNotFound        = apperr.New(apperr.KindNotFound, "game not found")
+	errPlaythroughNotFound = apperr.New(apperr.KindNotFound, "playthrough not found")
+	errNameTaken           = apperr.New(apperr.KindConflict, "you already have a game with this name")
+	errHasDLCs             = apperr.New(apperr.KindConflict, "this game has DLCs, delete them first")
+	errBaseWithDLCs        = apperr.New(apperr.KindValidation, "this game has DLCs, so it cannot be a DLC")
+	errInvalidBaseGame     = apperr.New(apperr.KindValidation, "the base game must be one of your games and not a DLC")
+)
 
 type GameServiceInterface interface {
 	ImportHistory(ctx context.Context, userID int64, history *History) (*ImportResult, error)
 	ListPlaythroughs(ctx context.Context, userID int64) ([]Playthrough, error)
 	GetStats(ctx context.Context, userID int64) (*StatsResponse, error)
 	GetGame(ctx context.Context, userID, gameID int64) (*Details, error)
+	ListGames(ctx context.Context, userID int64) ([]Game, error)
+	CreateGame(ctx context.Context, userID int64, req GameRequest) (int64, error)
+	UpdateGame(ctx context.Context, userID, gameID int64, req GameRequest) error
+	DeleteGame(ctx context.Context, userID, gameID int64) error
+	CreatePlaythrough(ctx context.Context, userID, gameID int64, req PlaythroughRequest) error
+	UpdatePlaythrough(ctx context.Context, userID, playthroughID int64, req PlaythroughRequest) error
+	DeletePlaythrough(ctx context.Context, userID, playthroughID int64) error
 }
 
 var _ GameServiceInterface = (*GameService)(nil)
@@ -66,7 +82,7 @@ func toPlaythrough(row database.ListPlaythroughsRow) Playthrough {
 		p.ParentName = &row.ParentName.String
 	}
 	if row.Score.Valid {
-		p.Score = &row.Score.Int16
+		p.Score = &row.Score.Float64
 	}
 	if row.Label.Valid {
 		p.Label = &row.Label.String
@@ -138,7 +154,7 @@ func toDetails(row database.GetGameRow) *Details {
 }
 
 // toRuns also returns the score of the last run that has one.
-func toRuns(rows []database.ListGameRunsRow) (runs []Run, lastScore *int16) {
+func toRuns(rows []database.ListGameRunsRow) (runs []Run, lastScore *float64) {
 	runs = make([]Run, len(rows))
 	for i, row := range rows {
 		run := Run{
@@ -155,9 +171,9 @@ func toRuns(rows []database.ListGameRunsRow) (runs []Run, lastScore *int16) {
 			run.DaysSinceLast = &days
 		}
 		if row.Score.Valid {
-			run.Score = &row.Score.Int16
+			run.Score = &row.Score.Float64
 			if lastScore != nil {
-				change := *run.Score - *lastScore
+				change := math.Round((*run.Score-*lastScore)*10) / 10
 				run.ScoreChange = &change
 			}
 			lastScore = run.Score
@@ -165,6 +181,206 @@ func toRuns(rows []database.ListGameRunsRow) (runs []Run, lastScore *int16) {
 		runs[i] = run
 	}
 	return runs, lastScore
+}
+
+// ListGames returns all games and DLCs by name, also those with no runs.
+func (s *GameService) ListGames(ctx context.Context, userID int64) ([]Game, error) {
+	rows, err := s.queries.ListGames(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	games := make([]Game, len(rows))
+	for i, row := range rows {
+		games[i] = Game{ID: row.ID, Name: row.Name}
+		if row.ParentID.Valid {
+			games[i].ParentID = &row.ParentID.Int64
+		}
+	}
+	return games, nil
+}
+
+func (s *GameService) CreateGame(ctx context.Context, userID int64, req GameRequest) (int64, error) {
+	name, err := validateName(req.Name)
+	if err != nil {
+		return 0, err
+	}
+	parentID, err := s.findBaseGame(ctx, userID, req.ParentID)
+	if err != nil {
+		return 0, err
+	}
+
+	id, err := s.queries.CreateGame(ctx, database.CreateGameParams{UserID: userID, ParentID: parentID, Name: name})
+	if utils.IsUniqueViolation(err) {
+		return 0, errNameTaken
+	}
+	return id, err
+}
+
+// UpdateGame drops the IGDB details when the name or the base game changes, because the match can be wrong then. The
+// next sync finds them again.
+func (s *GameService) UpdateGame(ctx context.Context, userID, gameID int64, req GameRequest) error {
+	name, err := validateName(req.Name)
+	if err != nil {
+		return err
+	}
+	current, err := s.queries.GetGame(ctx, database.GetGameParams{ID: gameID, UserID: userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return errGameNotFound
+	}
+	if err != nil {
+		return err
+	}
+	parentID, err := s.findBaseGame(ctx, userID, req.ParentID)
+	if err != nil {
+		return err
+	}
+	if parentID.Valid {
+		if parentID.Int64 == gameID {
+			return errInvalidBaseGame
+		}
+		dlcs, err := s.queries.ListGameDLCs(ctx, sql.NullInt64{Int64: gameID, Valid: true})
+		if err != nil {
+			return err
+		}
+		if len(dlcs) > 0 {
+			return errBaseWithDLCs
+		}
+	}
+
+	err = utils.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.queries.WithTx(tx)
+		params := database.UpdateGameParams{ID: gameID, UserID: userID, Name: name, ParentID: parentID}
+		if err := q.UpdateGame(ctx, params); err != nil {
+			return err
+		}
+		if name == current.Name && parentID == current.ParentID {
+			return nil
+		}
+		return q.DeleteGameDetails(ctx, gameID)
+	})
+	if utils.IsUniqueViolation(err) {
+		return errNameTaken
+	}
+	return err
+}
+
+// DeleteGame also deletes the runs of the game. It does not delete a game that still has DLCs.
+func (s *GameService) DeleteGame(ctx context.Context, userID, gameID int64) error {
+	deleted, err := s.queries.DeleteGame(ctx, database.DeleteGameParams{ID: gameID, UserID: userID})
+	if utils.IsForeignKeyViolation(err) {
+		return errHasDLCs
+	}
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
+		return errGameNotFound
+	}
+	return nil
+}
+
+// findBaseGame checks that the parent is a game of this user and not a DLC. No parent gives no value.
+func (s *GameService) findBaseGame(ctx context.Context, userID int64, parentID *int64) (sql.NullInt64, error) {
+	if parentID == nil {
+		return sql.NullInt64{}, nil
+	}
+	parent, err := s.queries.GetGame(ctx, database.GetGameParams{ID: *parentID, UserID: userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return sql.NullInt64{}, errInvalidBaseGame
+	}
+	if err != nil {
+		return sql.NullInt64{}, err
+	}
+	if parent.ParentID.Valid {
+		return sql.NullInt64{}, errInvalidBaseGame
+	}
+	return sql.NullInt64{Int64: parent.ID, Valid: true}, nil
+}
+
+func (s *GameService) CreatePlaythrough(ctx context.Context, userID, gameID int64, req PlaythroughRequest) error {
+	run, err := toRunParams(req)
+	if err != nil {
+		return err
+	}
+
+	added, err := s.queries.CreatePlaythrough(ctx, database.CreatePlaythroughParams{
+		GameID: gameID, UserID: userID, Platform: run.Platform, Status: run.Status,
+		EndedOn: run.EndedOn, Score: run.Score, Label: run.Label,
+	})
+	if err != nil {
+		return err
+	}
+	if added == 0 {
+		return errGameNotFound
+	}
+	return nil
+}
+
+func (s *GameService) UpdatePlaythrough(ctx context.Context, userID, playthroughID int64, req PlaythroughRequest) error {
+	params, err := toRunParams(req)
+	if err != nil {
+		return err
+	}
+	params.ID, params.UserID = playthroughID, userID
+
+	updated, err := s.queries.UpdatePlaythrough(ctx, params)
+	if err != nil {
+		return err
+	}
+	if updated == 0 {
+		return errPlaythroughNotFound
+	}
+	return nil
+}
+
+func (s *GameService) DeletePlaythrough(ctx context.Context, userID, playthroughID int64) error {
+	deleted, err := s.queries.DeletePlaythrough(ctx, database.DeletePlaythroughParams{ID: playthroughID, UserID: userID})
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
+		return errPlaythroughNotFound
+	}
+	return nil
+}
+
+// toRunParams checks the request and returns its values, with no IDs.
+func toRunParams(req PlaythroughRequest) (database.UpdatePlaythroughParams, error) {
+	var params database.UpdatePlaythroughParams
+
+	run := HistoryPlaythrough{Platform: req.Platform, Status: req.Status, Date: req.EndedOn, Score: req.Score}
+	if err := validatePlaythrough(run); err != nil {
+		return params, apperr.New(apperr.KindValidation, err.Error())
+	}
+	label := strings.TrimSpace(req.Label)
+	if utf8.RuneCountInString(label) > maxLabelLength {
+		return params, apperr.New(apperr.KindValidation, fmt.Sprintf("the note must have at most %d characters", maxLabelLength))
+	}
+	date, err := time.Parse(time.DateOnly, req.EndedOn)
+	if err != nil {
+		return params, err
+	}
+
+	params.Platform = string(req.Platform)
+	params.Status = string(req.Status)
+	params.EndedOn = date
+	params.Label = sql.NullString{String: label, Valid: label != ""}
+	if req.Score != nil {
+		params.Score = sql.NullFloat64{Float64: *req.Score, Valid: true}
+	}
+	return params, nil
+}
+
+func validateName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", apperr.New(apperr.KindValidation, "the name is required")
+	}
+	if utf8.RuneCountInString(name) > maxNameLength {
+		return "", apperr.New(apperr.KindValidation, fmt.Sprintf("the name must have at most %d characters", maxNameLength))
+	}
+	return name, nil
 }
 
 // GetStats returns the stats for all time and for each year, oldest first.
@@ -208,7 +424,12 @@ func addCount(stats *Stats, row database.CountPlaythroughsRow) {
 
 	stats.Played += total
 	if row.Score.Valid {
-		stats.Scores[row.Score.Int16-minScore] += total
+		stats.Scores[int(row.Score.Float64)-minScore] += total
+		// This is the sum for now. setRates divides it.
+		if stats.AverageScore == nil {
+			stats.AverageScore = new(float64)
+		}
+		*stats.AverageScore += row.Score.Float64 * float64(total)
 	}
 }
 
@@ -218,14 +439,12 @@ func setRates(stats *Stats) {
 		stats.BailRate = float64(stats.Unfinished) / float64(entries)
 	}
 
-	var scored, sum int
-	for i, count := range stats.Scores {
-		scored += count
-		sum += (i + minScore) * count
-	}
-	if scored > 0 {
-		average := float64(sum) / float64(scored)
-		stats.AverageScore = &average
+	if stats.AverageScore != nil {
+		scored := 0
+		for _, count := range stats.Scores {
+			scored += count
+		}
+		*stats.AverageScore /= float64(scored)
 	}
 }
 
@@ -358,7 +577,7 @@ func playthroughParams(
 			if err != nil {
 				return params, 0, err
 			}
-			var score int16
+			var score float64
 			if p.Score != nil {
 				score = *p.Score
 			}
@@ -433,8 +652,13 @@ func validatePlaythrough(p HistoryPlaythrough) error {
 	if _, err := time.Parse(time.DateOnly, p.Date); err != nil {
 		return fmt.Errorf("bad date %q", p.Date)
 	}
-	if p.Score != nil && (*p.Score < minScore || *p.Score > maxScore) {
-		return fmt.Errorf("score %d is not between %d and %d", *p.Score, minScore, maxScore)
+	if p.Score != nil {
+		if *p.Score < minScore || *p.Score > maxScore {
+			return fmt.Errorf("score %g is not between %d and %d", *p.Score, minScore, maxScore)
+		}
+		if *p.Score != math.Round(*p.Score*10)/10 {
+			return fmt.Errorf("score %g has more than one decimal", *p.Score)
+		}
 	}
 	return nil
 }

@@ -4,12 +4,14 @@ package game_test
 
 import (
 	"errors"
+	"fmt"
 	"gameroo/internal/apperr"
 	"gameroo/internal/database"
 	"gameroo/internal/domains/game"
 	"gameroo/internal/igdb"
 	"gameroo/mocks"
 	"gameroo/tests/integration"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -86,7 +88,7 @@ func (s *GameServiceTestSuite) TestImportHistory_KeepsUsersApart() {
 
 func (s *GameServiceTestSuite) TestImportHistory_InvalidFileAddsNothing() {
 	userID := s.seedUser("test@example.com")
-	score := int16(11)
+	score := float64(11)
 	tests := map[string]func(h *game.History){
 		"version":            func(h *game.History) { h.Version = 2 },
 		"no games":           func(h *game.History) { h.Games = nil },
@@ -126,7 +128,7 @@ func (s *GameServiceTestSuite) TestListPlaythroughs() {
 	s.Equal("Elden Ring - Shadow of the Erdtree", list[0].Name)
 	s.Equal("Elden Ring", *list[0].ParentName)
 	s.Equal("2024-07-01", list[0].EndedOn)
-	s.Equal(int16(9), *list[0].Score)
+	s.InDelta(9, *list[0].Score, 0)
 	s.Nil(list[0].Label)
 	s.Nil(list[1].ParentName)
 	s.Nil(list[1].Score)
@@ -160,6 +162,26 @@ func (s *GameServiceTestSuite) TestGetStats() {
 	}, stats)
 }
 
+func (s *GameServiceTestSuite) TestDecimalScores() {
+	userID := s.seedUser("test@example.com")
+	gameID := s.createGame(userID, "Hades", nil)
+	for i, score := range []float64{8.3, 7.9, 8.8} {
+		req := runRequest()
+		req.EndedOn, req.Score = fmt.Sprintf("2026-01-0%d", i+1), &score
+		s.Require().NoError(s.TC.Services.GameService.CreatePlaythrough(s.Ctx, userID, gameID, req))
+	}
+
+	details := s.getGame(userID, gameID)
+	s.InDelta(8.8, *details.Score, 0)
+	s.InDelta(-0.4, *details.Runs[1].ScoreChange, 0)
+	s.InDelta(0.9, *details.Runs[2].ScoreChange, 0)
+
+	stats, err := s.TC.Services.GameService.GetStats(s.Ctx, userID)
+	s.Require().NoError(err)
+	s.InDelta(25.0/3, *stats.Total.AverageScore, 0.0001)
+	s.Equal([10]int{6: 1, 7: 2}, stats.Total.Scores)
+}
+
 func (s *GameServiceTestSuite) TestGetStats_NoGames() {
 	stats, err := s.TC.Services.GameService.GetStats(s.Ctx, s.seedUser("test@example.com"))
 
@@ -170,7 +192,7 @@ func (s *GameServiceTestSuite) TestGetStats_NoGames() {
 func (s *GameServiceTestSuite) TestGetGame() {
 	userID := s.seedUser("test@example.com")
 	h := history()
-	seven := int16(7)
+	seven := float64(7)
 	replay := playthrough("run-4", "2024-04-30")
 	replay.Score = &seven
 	h.Games[1].Playthroughs = append(h.Games[1].Playthroughs, replay)
@@ -179,7 +201,7 @@ func (s *GameServiceTestSuite) TestGetGame() {
 	details, err := s.TC.Services.GameService.GetGame(s.Ctx, userID, s.gameID(userID, "Elden Ring"))
 
 	s.Require().NoError(err)
-	s.Equal(int16(7), *details.Score)
+	s.InDelta(7, *details.Score, 0)
 	s.Nil(details.Parent)
 	s.Nil(details.Critics)
 	s.Nil(details.CoverURL)
@@ -189,7 +211,7 @@ func (s *GameServiceTestSuite) TestGetGame() {
 	s.Nil(details.Runs[0].DaysSinceLast)
 	s.Nil(details.Runs[1].ScoreChange)
 	s.Equal(476, *details.Runs[1].DaysSinceLast)
-	s.Equal(int16(-3), *details.Runs[2].ScoreChange)
+	s.InDelta(-3, *details.Runs[2].ScoreChange, 0)
 	s.Equal(9, *details.Runs[2].DaysSinceLast)
 
 	dlc, err := s.TC.Services.GameService.GetGame(s.Ctx, userID, details.DLCs[0].ID)
@@ -258,6 +280,176 @@ func (s *GameServiceTestSuite) TestDetailsSync_ErrorKeepsGamesDue() {
 	s.Len(due, 2)
 }
 
+func (s *GameServiceTestSuite) TestCreateGame() {
+	userID := s.seedUser("test@example.com")
+
+	baseID := s.createGame(userID, " Hades ", nil)
+	dlcID := s.createGame(userID, "Hades DLC", &baseID)
+
+	games, err := s.TC.Services.GameService.ListGames(s.Ctx, userID)
+	s.Require().NoError(err)
+	s.Equal([]game.Game{{ID: baseID, Name: "Hades"}, {ID: dlcID, Name: "Hades DLC", ParentID: &baseID}}, games)
+}
+
+func (s *GameServiceTestSuite) TestCreateGame_Invalid() {
+	userID, otherID := s.seedUser("test@example.com"), s.seedUser("other@example.com")
+	baseID := s.createGame(userID, "Hades", nil)
+	dlcID := s.createGame(userID, "Hades DLC", &baseID)
+	foreignID := s.createGame(otherID, "Hades", nil)
+	tests := map[string]struct {
+		req  game.GameRequest
+		kind apperr.Kind
+	}{
+		"no name":               {game.GameRequest{Name: "  "}, apperr.KindValidation},
+		"long name":             {game.GameRequest{Name: strings.Repeat("é", 256)}, apperr.KindValidation},
+		"name taken":            {game.GameRequest{Name: "HADES"}, apperr.KindConflict},
+		"DLC of a DLC":          {game.GameRequest{Name: "New", ParentID: &dlcID}, apperr.KindValidation},
+		"DLC of a foreign game": {game.GameRequest{Name: "New", ParentID: &foreignID}, apperr.KindValidation},
+	}
+	for name, tt := range tests {
+		s.Run(name, func() {
+			_, err := s.TC.Services.GameService.CreateGame(s.Ctx, userID, tt.req)
+
+			s.requireKind(tt.kind, err)
+		})
+	}
+}
+
+func (s *GameServiceTestSuite) TestUpdateGame() {
+	userID := s.seedUser("test@example.com")
+	baseID := s.createGame(userID, "Hades", nil)
+	gameID := s.createGame(userID, "Hades DCL", nil)
+	s.saveDetails(gameID)
+
+	s.Require().NoError(s.TC.Services.GameService.UpdateGame(s.Ctx, userID, gameID, game.GameRequest{Name: "Hades DCL"}))
+	s.NotNil(s.getGame(userID, gameID).CoverURL, "nothing changed, so the details stay")
+
+	s.Require().NoError(s.TC.Services.GameService.UpdateGame(s.Ctx, userID, gameID, game.GameRequest{Name: "Hades DLC", ParentID: &baseID}))
+	details := s.getGame(userID, gameID)
+	s.Equal("Hades DLC", details.Name)
+	s.Equal(&game.GameRef{ID: baseID, Name: "Hades"}, details.Parent)
+	s.Nil(details.CoverURL, "the details can be of another game now")
+}
+
+func (s *GameServiceTestSuite) TestUpdateGame_Invalid() {
+	userID, otherID := s.seedUser("test@example.com"), s.seedUser("other@example.com")
+	baseID := s.createGame(userID, "Hades", nil)
+	s.createGame(userID, "Hades DLC", &baseID)
+	celesteID := s.createGame(userID, "Celeste", nil)
+	service := s.TC.Services.GameService
+
+	s.requireKind(apperr.KindNotFound, service.UpdateGame(s.Ctx, otherID, baseID, game.GameRequest{Name: "Mine"}))
+	s.requireKind(apperr.KindValidation, service.UpdateGame(s.Ctx, userID, baseID, game.GameRequest{Name: ""}))
+	s.requireKind(apperr.KindConflict, service.UpdateGame(s.Ctx, userID, celesteID, game.GameRequest{Name: "hades"}))
+	s.requireKind(apperr.KindValidation,
+		service.UpdateGame(s.Ctx, userID, celesteID, game.GameRequest{Name: "Celeste", ParentID: &celesteID}))
+	s.requireKind(apperr.KindValidation,
+		service.UpdateGame(s.Ctx, userID, baseID, game.GameRequest{Name: "Hades", ParentID: &celesteID}))
+	s.Equal("Hades", s.getGame(userID, baseID).Name)
+}
+
+func (s *GameServiceTestSuite) TestDeleteGame() {
+	userID, otherID := s.seedUser("test@example.com"), s.seedUser("other@example.com")
+	baseID := s.createGame(userID, "Hades", nil)
+	dlcID := s.createGame(userID, "Hades DLC", &baseID)
+	service := s.TC.Services.GameService
+	s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, baseID, runRequest()))
+
+	s.requireKind(apperr.KindNotFound, service.DeleteGame(s.Ctx, otherID, dlcID))
+	s.requireKind(apperr.KindConflict, service.DeleteGame(s.Ctx, userID, baseID))
+	s.Len(s.rows(userID), 1)
+
+	s.Require().NoError(service.DeleteGame(s.Ctx, userID, dlcID))
+	s.Require().NoError(service.DeleteGame(s.Ctx, userID, baseID))
+	s.Empty(s.rows(userID))
+	s.requireKind(apperr.KindNotFound, service.DeleteGame(s.Ctx, userID, baseID))
+}
+
+func (s *GameServiceTestSuite) TestPlaythroughs() {
+	userID := s.seedUser("test@example.com")
+	gameID := s.createGame(userID, "Hades", nil)
+	service := s.TC.Services.GameService
+	replay := runRequest()
+	replay.Status, replay.EndedOn, replay.Score, replay.Label = game.StatusReplayed, "2026-02-01", nil, " Heat 16 "
+
+	s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, gameID, runRequest()))
+	s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, gameID, replay))
+	s.Equal([]string{"Hades||pc|completed|2026-01-01|9|", "Hades||pc|replayed|2026-02-01||Heat 16"}, s.rows(userID))
+
+	runs := s.getGame(userID, gameID).Runs
+	replay.Platform, replay.Label = game.PlatformPS, ""
+	s.Require().NoError(service.UpdatePlaythrough(s.Ctx, userID, runs[1].ID, replay))
+	s.Require().NoError(service.DeletePlaythrough(s.Ctx, userID, runs[0].ID))
+	s.Equal([]string{"Hades||ps|replayed|2026-02-01||"}, s.rows(userID))
+}
+
+func (s *GameServiceTestSuite) TestPlaythroughs_OfOtherUser() {
+	userID, otherID := s.seedUser("test@example.com"), s.seedUser("other@example.com")
+	gameID := s.createGame(userID, "Hades", nil)
+	service := s.TC.Services.GameService
+	s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, gameID, runRequest()))
+	runID := s.getGame(userID, gameID).Runs[0].ID
+	before := s.rows(userID)
+
+	s.requireKind(apperr.KindNotFound, service.CreatePlaythrough(s.Ctx, otherID, gameID, runRequest()))
+	s.requireKind(apperr.KindNotFound, service.UpdatePlaythrough(s.Ctx, otherID, runID, runRequest()))
+	s.requireKind(apperr.KindNotFound, service.DeletePlaythrough(s.Ctx, otherID, runID))
+	s.Equal(before, s.rows(userID))
+}
+
+func (s *GameServiceTestSuite) TestPlaythroughs_Invalid() {
+	userID := s.seedUser("test@example.com")
+	gameID := s.createGame(userID, "Hades", nil)
+	low, long := 0.9, 8.25
+	tests := map[string]func(r *game.PlaythroughRequest){
+		"platform": func(r *game.PlaythroughRequest) { r.Platform = "xbox" },
+		"status":   func(r *game.PlaythroughRequest) { r.Status = "" },
+		"date":     func(r *game.PlaythroughRequest) { r.EndedOn = "2026-02-30" },
+		"score":    func(r *game.PlaythroughRequest) { r.Score = &low },
+		"decimals": func(r *game.PlaythroughRequest) { r.Score = &long },
+		"label":    func(r *game.PlaythroughRequest) { r.Label = strings.Repeat("a", 101) },
+	}
+	for name, change := range tests {
+		s.Run(name, func() {
+			req := runRequest()
+			change(&req)
+
+			s.requireKind(apperr.KindValidation, s.TC.Services.GameService.CreatePlaythrough(s.Ctx, userID, gameID, req))
+			s.requireKind(apperr.KindValidation, s.TC.Services.GameService.UpdatePlaythrough(s.Ctx, userID, 1, req))
+		})
+	}
+}
+
+func runRequest() game.PlaythroughRequest {
+	score := float64(9)
+	return game.PlaythroughRequest{
+		Platform: game.PlatformPC, Status: game.StatusCompleted, EndedOn: "2026-01-01", Score: &score,
+	}
+}
+
+func (s *GameServiceTestSuite) createGame(userID int64, name string, parentID *int64) int64 {
+	id, err := s.TC.Services.GameService.CreateGame(s.Ctx, userID, game.GameRequest{Name: name, ParentID: parentID})
+	s.Require().NoError(err)
+	return id
+}
+
+func (s *GameServiceTestSuite) getGame(userID, gameID int64) *game.Details {
+	details, err := s.TC.Services.GameService.GetGame(s.Ctx, userID, gameID)
+	s.Require().NoError(err)
+	return details
+}
+
+func (s *GameServiceTestSuite) saveDetails(gameID int64) {
+	_, err := s.TC.DB.ExecContext(s.Ctx, `INSERT INTO game_details (game_id, cover_id) VALUES ($1, 'co1')`, gameID)
+	s.Require().NoError(err)
+}
+
+func (s *GameServiceTestSuite) requireKind(kind apperr.Kind, err error) {
+	var appErr *apperr.Error
+	s.Require().ErrorAs(err, &appErr)
+	s.Equal(kind, appErr.Kind)
+}
+
 func (s *GameServiceTestSuite) gameID(userID int64, name string) int64 {
 	games, err := s.TC.Queries.ListGameNames(s.Ctx, userID)
 	s.Require().NoError(err)
@@ -272,7 +464,7 @@ func (s *GameServiceTestSuite) gameID(userID int64, name string) int64 {
 
 // The DLC comes before its game, as it can in a file sorted by key.
 func history() *game.History {
-	ten, nine := int16(10), int16(9)
+	ten, nine := float64(10), float64(9)
 	return &game.History{Version: 1, Games: []game.HistoryGame{
 		{
 			Key: "dlc", Name: "Elden Ring - Shadow of the Erdtree", Type: game.TypeDLC, Parent: "base",
