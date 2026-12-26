@@ -8,7 +8,6 @@ import (
 	"gameroo/internal/database"
 	"gameroo/internal/domains/auth"
 	"gameroo/internal/domains/game"
-	"gameroo/internal/domains/user"
 	"gameroo/internal/health"
 	"gameroo/internal/igdb"
 	"gameroo/internal/mailer"
@@ -35,7 +34,6 @@ import (
 
 type Handlers struct {
 	Auth   *auth.AuthHandler
-	User   *user.UserHandler
 	Game   *game.GameHandler
 	Health *health.HealthHandler
 }
@@ -112,14 +110,12 @@ func main() {
 	healthSvc.Add(health.NewRedisChecker(rdb))
 
 	// Initialize services
-	userService := user.NewUserService(queries)
 	authService := auth.NewAuthService(queries, tokenStore, mail, cfg)
 	gameService := game.NewGameService(db, queries)
 	// Add more services as needed
 
 	// Initialize handlers
 	responder := apperr.NewResponder(logger)
-	userHandler := user.NewUserHandler(userService, responder)
 	authHandler := auth.NewAuthHandler(authService, authMiddleware, responder, logger)
 	healthHandler := health.NewHealthHandler(healthSvc, responder)
 	gameHandler := game.NewGameHandler(gameService, responder)
@@ -127,7 +123,6 @@ func main() {
 
 	h := Handlers{
 		Auth:   authHandler,
-		User:   userHandler,
 		Game:   gameHandler,
 		Health: healthHandler,
 	}
@@ -195,7 +190,6 @@ func setupRouter(cfg *config.Config, h *Handlers, authMiddleware *mWare.AuthMidd
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.WebClientAuthentication)
 
-			r.Mount("/users", h.User.Routes())
 			r.Mount("/games", h.Game.Routes())
 			// Mount more protected handlers as needed
 		})

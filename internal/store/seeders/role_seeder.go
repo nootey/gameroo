@@ -9,10 +9,19 @@ import (
 	"go.uber.org/zap"
 )
 
-var defaultPermissions = []struct {
+type permissionSeed struct {
 	name        string
 	description string
-}{
+}
+
+type roleSeed struct {
+	name        string
+	isDefault   bool
+	description string
+	permissions []string
+}
+
+var defaultPermissions = []permissionSeed{
 	{"system:superadmin", "Bypass all permission checks (root access)"},
 	{"users:read", "Read user data"},
 	{"users:write", "Create and update users"},
@@ -24,12 +33,7 @@ var defaultPermissions = []struct {
 	{"admin:access", "Access admin panel"},
 }
 
-var defaultRoles = []struct {
-	name        string
-	isDefault   bool
-	description string
-	permissions []string
-}{
+var defaultRoles = []roleSeed{
 	{
 		name:        "super-admin",
 		isDefault:   false,
