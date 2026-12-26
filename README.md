@@ -1,4 +1,14 @@
+<div align="center">
+
 # Gameroo
+
+**Every game you played, when you finished it and what you thought of it.**
+
+[Quick start](#quick-start) · [Docker guide](docs/docker.md) · [Development](docs/development.md)
+
+</div>
+
+![Dashboard](docs/images/dash.png)
 
 A web app for my gaming history. It replaces the spreadsheet I have kept since 2011.
 Built with Go, PostgreSQL, Redis and a Vue client.
