@@ -20,6 +20,8 @@ Create the configuration files from their examples and edit them:
 - `./.env.example` -> `./.env`
 - `./client/.env.example` -> `./client/.env` (optional, defaults work for local dev)
 
+Set `SEED_ROOT_PASSWORD` in `./.env`. Without it, the seeders do not create the root user, and you cannot log in.
+
 ### Run
 
 Run the migrations and seeders, then start the server and the client:

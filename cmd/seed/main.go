@@ -8,6 +8,7 @@ import (
 	"gameroo/internal/store/seeders"
 	"gameroo/pkg/logging"
 	"os"
+	"slices"
 	"time"
 
 	_ "github.com/joho/godotenv/autoload"
@@ -34,12 +35,7 @@ func main() {
 		seedType = args[0]
 	}
 
-	validTypes := map[string]bool{
-		"core": true,
-		"full": true,
-	}
-
-	if !validTypes[seedType] {
+	if !slices.Contains([]string{"core", "full"}, seedType) {
 		logger.Fatal("invalid seed type", zap.String("type", seedType))
 	}
 
