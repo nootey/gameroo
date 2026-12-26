@@ -45,7 +45,7 @@ COPY --from=builder /app/bin/import /usr/local/bin/import
 # Copy migrations (if you have them in a migrations folder)
 COPY migrations ./migrations
 
-# Fixed uid: the owner of the mounted logs folder on the host must match it
+# A new logs volume copies its owner from this folder
 RUN addgroup -g 1000 app && adduser -D -H -u 1000 -G app app \
   && mkdir logs && chown app:app logs
 USER app
