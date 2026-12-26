@@ -81,9 +81,15 @@ function openRunForm(run: Run | null): void {
     runFormOpen.value = true;
 }
 
-async function refresh(): Promise<void> {
+function closeOverlays(): void {
     gameFormOpen.value = false;
     runFormOpen.value = false;
+    if (confirming.value) confirm.close();
+    confirming.value = false;
+}
+
+async function refresh(): Promise<void> {
+    closeOverlays();
     emit("changed");
     await getData(gameId.value);
 }
@@ -121,8 +127,9 @@ function deleteGame(deleted: GameDetails): void {
     const runs = deleted.runs.length > 0 ? ` and its ${countLabel(deleted.runs.length, "run")}` : "";
     askToDelete("Delete game", `Do you want to delete ${deleted.name}${runs}?`, async () => {
         if (!(await send(gameStore.deleteGame(deleted.id)))) return;
-        gameId.value = null;
         emit("changed");
+        if (gameId.value === deleted.id) gameId.value = null;
+        else await getData(gameId.value);
     });
 }
 
@@ -132,7 +139,14 @@ function deleteRun(run: Run): void {
     });
 }
 
-watch(gameId, getData, { immediate: true });
+watch(
+    gameId,
+    (id) => {
+        closeOverlays();
+        void getData(id);
+    },
+    { immediate: true },
+);
 </script>
 
 <template>

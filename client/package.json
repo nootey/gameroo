@@ -10,7 +10,7 @@
         "preview": "vite preview",
         "lint": "eslint . --fix",
         "lint:check": "eslint .",
-        "type-check": "vue-tsc --noEmit",
+        "type-check": "vue-tsc -b",
         "format": "prettier --write ."
     },
     "dependencies": {

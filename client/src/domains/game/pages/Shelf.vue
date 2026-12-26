@@ -18,6 +18,7 @@ import EmptyShelf from "../components/EmptyShelf.vue";
 import GameCard from "../components/GameCard.vue";
 import GameCover from "../components/GameCover.vue";
 import GameForm from "../components/GameForm.vue";
+import LoadError from "../components/LoadError.vue";
 import PixelSprite from "../../../pkg/components/PixelSprite.vue";
 import type { Game, GameType, Platform, Playthrough, PlaythroughStatus } from "../models.ts";
 
@@ -44,6 +45,7 @@ const playthroughs = ref<Playthrough[]>([]);
 const games = ref<Game[]>([]);
 const addOpen = ref<boolean>(false);
 const loading = ref<boolean>(true);
+const failed = ref<boolean>(false);
 const first = ref<number>(0);
 const filters = ref<Filters>(noFilters());
 
@@ -104,11 +106,18 @@ function detailOf(item: Playthrough): string {
 async function getData(): Promise<void> {
     try {
         [playthroughs.value, games.value] = await Promise.all([gameStore.listPlaythroughs(), gameStore.listGames()]);
+        failed.value = false;
     } catch (error) {
+        failed.value = true;
         toastStore.errorResponseToast(error);
     } finally {
         loading.value = false;
     }
+}
+
+async function retry(): Promise<void> {
+    loading.value = true;
+    await getData();
 }
 
 async function onAdded(id: number): Promise<void> {
@@ -141,6 +150,8 @@ onMounted(getData);
         </div>
 
         <Skeleton v-if="loading" height="32rem" border-radius="16px" />
+
+        <LoadError v-else-if="failed && games.length === 0" @retry="retry" />
 
         <EmptyShelf v-else-if="games.length === 0" />
 
