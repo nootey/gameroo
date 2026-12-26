@@ -22,7 +22,7 @@ WHERE id = $1 AND user_id = $2;
 
 -- name: DeleteGameDetails :exec
 DELETE FROM game_details
-WHERE game_id = $1;
+WHERE game_id = ANY(sqlc.arg('game_ids')::bigint[]);
 
 -- name: ListImportedPlaythroughs :many
 SELECT p.game_id, p.import_id::text AS import_id
@@ -61,6 +61,11 @@ INSERT INTO playthroughs (game_id, platform, status, ended_on, score, label)
 SELECT g.id, sqlc.arg('platform'), sqlc.arg('status'), sqlc.arg('ended_on'), sqlc.narg('score'), sqlc.narg('label')
 FROM games g
 WHERE g.id = sqlc.arg('game_id') AND g.user_id = sqlc.arg('user_id');
+
+-- name: GetPlaythroughGame :one
+SELECT p.game_id FROM playthroughs p
+JOIN games g ON g.id = p.game_id
+WHERE p.id = $1 AND g.user_id = $2;
 
 -- name: UpdatePlaythrough :execrows
 UPDATE playthroughs p
@@ -123,31 +128,21 @@ SELECT g.id, g.name, (g.parent_id IS NOT NULL)::bool AS is_dlc, d.igdb_id,
        COALESCE((SELECT MIN(p.ended_on) FROM playthroughs p WHERE p.game_id = g.id), CURRENT_DATE)::date AS first_played
 FROM games g
 LEFT JOIN game_details d ON d.game_id = g.id
-WHERE d.game_id IS NULL OR d.synced_at < NOW() - INTERVAL '1 day'
+WHERE g.id > sqlc.arg('after_id') AND (d.game_id IS NULL OR d.synced_at < NOW() - INTERVAL '1 day')
 ORDER BY g.id
-LIMIT $1;
+LIMIT sqlc.arg('batch_size');
 
 -- name: SaveGameDetails :exec
--- A 0 and an empty text mean no value.
+-- A 0 and an empty text mean no value. A game that is gone by now adds nothing.
 INSERT INTO game_details (
     game_id, igdb_id, url, cover_id, summary, released_on, critic_score, critic_count, user_score, user_count, synced_at
 )
-SELECT r.game_id, NULLIF(r.igdb_id, 0), NULLIF(r.url, ''), NULLIF(r.cover_id, ''), NULLIF(r.summary, ''),
-       NULLIF(r.released_on, '')::date, NULLIF(r.critic_score, 0), r.critic_count, NULLIF(r.user_score, 0),
-       r.user_count, NOW()
-FROM (
-    SELECT unnest(sqlc.arg('game_ids')::bigint[]) AS game_id,
-           unnest(sqlc.arg('igdb_ids')::bigint[]) AS igdb_id,
-           unnest(sqlc.arg('urls')::text[]) AS url,
-           unnest(sqlc.arg('cover_ids')::text[]) AS cover_id,
-           unnest(sqlc.arg('summaries')::text[]) AS summary,
-           unnest(sqlc.arg('release_dates')::text[]) AS released_on,
-           unnest(sqlc.arg('critic_scores')::double precision[]) AS critic_score,
-           unnest(sqlc.arg('critic_counts')::int[]) AS critic_count,
-           unnest(sqlc.arg('user_scores')::double precision[]) AS user_score,
-           unnest(sqlc.arg('user_counts')::int[]) AS user_count
-) r
-JOIN games g ON g.id = r.game_id
+SELECT g.id, NULLIF(sqlc.arg('igdb_id')::bigint, 0), NULLIF(sqlc.arg('url')::text, ''),
+       NULLIF(sqlc.arg('cover_id')::text, ''), NULLIF(sqlc.arg('summary')::text, ''), sqlc.narg('released_on')::date,
+       NULLIF(sqlc.arg('critic_score')::double precision, 0), sqlc.arg('critic_count')::int,
+       NULLIF(sqlc.arg('user_score')::double precision, 0), sqlc.arg('user_count')::int, NOW()
+FROM games g
+WHERE g.id = sqlc.arg('game_id')
 ON CONFLICT (game_id) DO UPDATE SET
     igdb_id = EXCLUDED.igdb_id,
     url = EXCLUDED.url,

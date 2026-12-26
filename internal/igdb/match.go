@@ -42,12 +42,14 @@ var (
 	dlcTypes  = []GameType{TypeDLC, TypeExpansion, TypeStandaloneExpansion, TypeEpisode, TypeSeason, TypeBundle}
 
 	note        = regexp.MustCompile(`\s*\(([^)]*)\)`)
-	yearAtEnd   = regexp.MustCompile(`^(.+)\s\(?((?:19|20)\d{2})\)?$`)
+	yearAtEnd   = regexp.MustCompile(`^(.+)\s(\(?)((?:19|20)\d{2})\)?$`)
 	remakeAtEnd = regexp.MustCompile(`(?i)^(.+)\sremake$`)
 	numberStart = regexp.MustCompile(`(\d)(\pL)`)
+	ten         = regexp.MustCompile(`\b10\b`)
 
+	// X is not here, because "Mega Man X" is not "Mega Man 10".
 	numbers = map[string]string{
-		"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10",
+		"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9",
 		"xi": "11", "xii": "12", "xiii": "13", "xiv": "14", "xv": "15", "xvi": "16", "one": "1", "two": "2", "three": "3",
 	}
 	brands = [][]string{{"marvels"}, {"tom", "clancys"}}
@@ -60,39 +62,85 @@ type Query struct {
 	FirstPlayed time.Time
 }
 
+// reading is one way to understand a name. The year is 0 when it is not a hint.
+type reading struct {
+	base   string
+	year   int
+	remake bool
+}
+
 // SearchTerms returns what to search for, best first. The later ones are for when the first has no match.
 func (q Query) SearchTerms() []string {
-	base, _, _ := q.parse()
-	terms := []string{numberStart.ReplaceAllString(base, "$1 $2")}
-	if _, title, ok := strings.Cut(base, dlcSeparator); ok && q.IsDLC {
-		terms = append(terms, title)
+	var terms []string
+	add := func(term string) {
+		if !slices.Contains(terms, term) {
+			terms = append(terms, term)
+		}
+	}
+	for _, r := range q.readings() {
+		add(numberStart.ReplaceAllString(r.base, "$1 $2"))
+		if _, title, ok := strings.Cut(r.base, dlcSeparator); ok && q.IsDLC {
+			add(title)
+		}
 	}
 	return terms
 }
 
-// parse splits the name from its hints: "Doom (2016)" has a year and "Resident Evil 4 Remake" is a remake.
-func (q Query) parse() (base string, year int, remake bool) {
-	base = strings.TrimSpace(q.Name)
-	if parts := yearAtEnd.FindStringSubmatch(base); parts != nil {
-		if number, err := strconv.Atoi(parts[2]); err == nil && (q.FirstPlayed.IsZero() || number <= q.FirstPlayed.Year()) {
-			base, year = parts[1], number
+// readings returns the ways to understand the name, best first. The year in "Doom (2016)" is a hint. With no brackets
+// it can also be a part of the name: "Unreal Tournament 2004". A 10 can mean an X, but an X never means a 10.
+func (q Query) readings() []reading {
+	name := strings.TrimSpace(q.Name)
+	parts := yearAtEnd.FindStringSubmatch(name)
+
+	year := 0
+	if parts != nil {
+		number, err := strconv.Atoi(parts[3])
+		if err == nil && (q.FirstPlayed.IsZero() || number <= q.FirstPlayed.Year()) {
+			year = number
 		}
 	}
-	base = note.ReplaceAllString(base, "")
-	if parts := remakeAtEnd.FindStringSubmatch(base); parts != nil && !q.IsDLC {
-		base, remake = parts[1], true
+
+	var list []reading
+	if year == 0 || parts[2] == "" {
+		list = append(list, q.read(name, 0))
 	}
-	return base, year, remake
+	if year != 0 {
+		list = append(list, q.read(parts[1], year))
+	}
+	for _, r := range list {
+		if ten.MatchString(r.base) {
+			r.base = ten.ReplaceAllString(r.base, "X")
+			list = append(list, r)
+		}
+	}
+	return list
+}
+
+// read drops the notes from the name. "Resident Evil 4 Remake" is a remake of "Resident Evil 4".
+func (q Query) read(name string, year int) reading {
+	r := reading{base: note.ReplaceAllString(name, ""), year: year}
+	if parts := remakeAtEnd.FindStringSubmatch(r.base); parts != nil && !q.IsDLC {
+		r.base, r.remake = parts[1], true
+	}
+	return r
 }
 
 // BestMatch picks the game that the query means, or nil.
 func BestMatch(q Query, found []Game) *Game {
+	best := bestGame
 	if q.IsDLC {
-		return bestDLC(q, found)
+		best = bestDLC
 	}
+	for _, r := range q.readings() {
+		if match := best(r, q.FirstPlayed, found); match != nil {
+			return match
+		}
+	}
+	return nil
+}
 
-	base, year, remake := q.parse()
-	wanted := words(base)
+func bestGame(r reading, firstPlayed time.Time, found []Game) *Game {
+	wanted := words(r.base)
 	if len(wanted) == 0 {
 		return nil
 	}
@@ -102,9 +150,9 @@ func BestMatch(q Query, found []Game) *Game {
 		game := &found[i]
 		have := words(game.Name)
 		switch {
-		case year != 0 && game.ReleaseDate().Year() != year:
-		case remake && game.Type != TypeRemake:
-		case !q.FirstPlayed.IsZero() && game.ReleaseDate().After(q.FirstPlayed.Add(earlyAccess)):
+		case r.year != 0 && game.ReleaseDate().Year() != r.year:
+		case r.remake && game.Type != TypeRemake:
+		case !firstPlayed.IsZero() && game.ReleaseDate().After(firstPlayed.Add(earlyAccess)):
 		case game.Type == TypeBundle && slices.Equal(have, wanted):
 			bundles = append(bundles, game)
 		case !slices.Contains(gameTypes, game.Type):
@@ -117,7 +165,7 @@ func BestMatch(q Query, found []Game) *Game {
 		}
 	}
 
-	if best := newestKnown(equal, q.FirstPlayed); best != nil {
+	if best := newestKnown(equal, firstPlayed); best != nil {
 		longer := mostRated(starts)
 		if longer != nil && best.RatingCount < unknownRatings && longer.RatingCount > unknownRatings &&
 			longer.RatingCount > best.RatingCount*wellKnownRatio {
@@ -137,10 +185,9 @@ const dlcSeparator = " - "
 
 // bestDLC takes an equal name first. Else the title of the DLC must be in the name, after the first word of its game:
 // "Marvel's Spider-Man: Turf Wars" for "Spider Man Remastered - Turf Wars".
-func bestDLC(q Query, found []Game) *Game {
-	base, _, _ := q.parse()
-	parent, title, split := strings.Cut(base, dlcSeparator)
-	full, parentWords, titleWords := words(base), words(parent), words(title)
+func bestDLC(r reading, _ time.Time, found []Game) *Game {
+	parent, title, split := strings.Cut(r.base, dlcSeparator)
+	full, parentWords, titleWords := words(r.base), words(parent), words(title)
 
 	var equal, holding []*Game
 	for i := range found {
@@ -200,14 +247,17 @@ func indexOf(have, wanted []string) int {
 		if !slices.Equal(have[start:end], wanted) {
 			continue
 		}
-		if end < len(have) {
-			if _, err := strconv.Atoi(have[end]); err == nil {
-				return -1
-			}
+		if end < len(have) && isNumber(have[end]) {
+			return -1
 		}
 		return start
 	}
 	return -1
+}
+
+func isNumber(word string) bool {
+	_, err := strconv.Atoi(word)
+	return err == nil || word == "x"
 }
 
 // words makes names easy to compare: small letters with no accents or signs, digits for numbers, and no brand or "the".

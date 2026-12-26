@@ -22,11 +22,12 @@ type Querier interface {
 	CreateRole(ctx context.Context, arg CreateRoleParams) (Role, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	DeleteGame(ctx context.Context, arg DeleteGameParams) (int64, error)
-	DeleteGameDetails(ctx context.Context, gameID int64) error
+	DeleteGameDetails(ctx context.Context, gameIds []int64) error
 	DeletePlaythrough(ctx context.Context, arg DeletePlaythroughParams) (int64, error)
 	GetDefaultRole(ctx context.Context) (Role, error)
 	GetGame(ctx context.Context, arg GetGameParams) (GetGameRow, error)
 	GetPermissionByName(ctx context.Context, name string) (Permission, error)
+	GetPlaythroughGame(ctx context.Context, arg GetPlaythroughGameParams) (int64, error)
 	GetRoleByName(ctx context.Context, name string) (Role, error)
 	// Ignores case. Old accounts can differ only in case, so an exact match comes first.
 	GetUserByEmail(ctx context.Context, email string) (User, error)
@@ -37,11 +38,11 @@ type Querier interface {
 	ListGameNames(ctx context.Context, userID int64) ([]ListGameNamesRow, error)
 	ListGameRuns(ctx context.Context, gameID int64) ([]ListGameRunsRow, error)
 	ListGames(ctx context.Context, userID int64) ([]ListGamesRow, error)
-	ListGamesToSync(ctx context.Context, limit int32) ([]ListGamesToSyncRow, error)
+	ListGamesToSync(ctx context.Context, arg ListGamesToSyncParams) ([]ListGamesToSyncRow, error)
 	ListImportedPlaythroughs(ctx context.Context, userID int64) ([]ListImportedPlaythroughsRow, error)
 	ListPlaythroughs(ctx context.Context, userID int64) ([]ListPlaythroughsRow, error)
 	ListUsersPage(ctx context.Context, arg ListUsersPageParams) ([]User, error)
-	// A 0 and an empty text mean no value.
+	// A 0 and an empty text mean no value. A game that is gone by now adds nothing.
 	SaveGameDetails(ctx context.Context, arg SaveGameDetailsParams) error
 	UpdateGame(ctx context.Context, arg UpdateGameParams) error
 	UpdatePlaythrough(ctx context.Context, arg UpdatePlaythroughParams) (int64, error)

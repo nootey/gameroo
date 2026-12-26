@@ -217,11 +217,11 @@ func (q *Queries) DeleteGame(ctx context.Context, arg DeleteGameParams) (int64, 
 
 const deleteGameDetails = `-- name: DeleteGameDetails :exec
 DELETE FROM game_details
-WHERE game_id = $1
+WHERE game_id = ANY($1::bigint[])
 `
 
-func (q *Queries) DeleteGameDetails(ctx context.Context, gameID int64) error {
-	_, err := q.db.ExecContext(ctx, deleteGameDetails, gameID)
+func (q *Queries) DeleteGameDetails(ctx context.Context, gameIds []int64) error {
+	_, err := q.db.ExecContext(ctx, deleteGameDetails, pq.Array(gameIds))
 	return err
 }
 
@@ -293,6 +293,24 @@ func (q *Queries) GetGame(ctx context.Context, arg GetGameParams) (GetGameRow, e
 		&i.UserCount,
 	)
 	return i, err
+}
+
+const getPlaythroughGame = `-- name: GetPlaythroughGame :one
+SELECT p.game_id FROM playthroughs p
+JOIN games g ON g.id = p.game_id
+WHERE p.id = $1 AND g.user_id = $2
+`
+
+type GetPlaythroughGameParams struct {
+	ID     int64 `json:"id"`
+	UserID int64 `json:"user_id"`
+}
+
+func (q *Queries) GetPlaythroughGame(ctx context.Context, arg GetPlaythroughGameParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getPlaythroughGame, arg.ID, arg.UserID)
+	var game_id int64
+	err := row.Scan(&game_id)
+	return game_id, err
 }
 
 const importPlaythroughs = `-- name: ImportPlaythroughs :execrows
@@ -489,10 +507,15 @@ SELECT g.id, g.name, (g.parent_id IS NOT NULL)::bool AS is_dlc, d.igdb_id,
        COALESCE((SELECT MIN(p.ended_on) FROM playthroughs p WHERE p.game_id = g.id), CURRENT_DATE)::date AS first_played
 FROM games g
 LEFT JOIN game_details d ON d.game_id = g.id
-WHERE d.game_id IS NULL OR d.synced_at < NOW() - INTERVAL '1 day'
+WHERE g.id > $1 AND (d.game_id IS NULL OR d.synced_at < NOW() - INTERVAL '1 day')
 ORDER BY g.id
-LIMIT $1
+LIMIT $2
 `
+
+type ListGamesToSyncParams struct {
+	AfterID   int64 `json:"after_id"`
+	BatchSize int32 `json:"batch_size"`
+}
 
 type ListGamesToSyncRow struct {
 	ID          int64         `json:"id"`
@@ -502,8 +525,8 @@ type ListGamesToSyncRow struct {
 	FirstPlayed time.Time     `json:"first_played"`
 }
 
-func (q *Queries) ListGamesToSync(ctx context.Context, limit int32) ([]ListGamesToSyncRow, error) {
-	rows, err := q.db.QueryContext(ctx, listGamesToSync, limit)
+func (q *Queries) ListGamesToSync(ctx context.Context, arg ListGamesToSyncParams) ([]ListGamesToSyncRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGamesToSync, arg.AfterID, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}
@@ -628,22 +651,12 @@ const saveGameDetails = `-- name: SaveGameDetails :exec
 INSERT INTO game_details (
     game_id, igdb_id, url, cover_id, summary, released_on, critic_score, critic_count, user_score, user_count, synced_at
 )
-SELECT r.game_id, NULLIF(r.igdb_id, 0), NULLIF(r.url, ''), NULLIF(r.cover_id, ''), NULLIF(r.summary, ''),
-       NULLIF(r.released_on, '')::date, NULLIF(r.critic_score, 0), r.critic_count, NULLIF(r.user_score, 0),
-       r.user_count, NOW()
-FROM (
-    SELECT unnest($1::bigint[]) AS game_id,
-           unnest($2::bigint[]) AS igdb_id,
-           unnest($3::text[]) AS url,
-           unnest($4::text[]) AS cover_id,
-           unnest($5::text[]) AS summary,
-           unnest($6::text[]) AS released_on,
-           unnest($7::double precision[]) AS critic_score,
-           unnest($8::int[]) AS critic_count,
-           unnest($9::double precision[]) AS user_score,
-           unnest($10::int[]) AS user_count
-) r
-JOIN games g ON g.id = r.game_id
+SELECT g.id, NULLIF($1::bigint, 0), NULLIF($2::text, ''),
+       NULLIF($3::text, ''), NULLIF($4::text, ''), $5::date,
+       NULLIF($6::double precision, 0), $7::int,
+       NULLIF($8::double precision, 0), $9::int, NOW()
+FROM games g
+WHERE g.id = $10
 ON CONFLICT (game_id) DO UPDATE SET
     igdb_id = EXCLUDED.igdb_id,
     url = EXCLUDED.url,
@@ -658,31 +671,31 @@ ON CONFLICT (game_id) DO UPDATE SET
 `
 
 type SaveGameDetailsParams struct {
-	GameIds      []int64   `json:"game_ids"`
-	IgdbIds      []int64   `json:"igdb_ids"`
-	Urls         []string  `json:"urls"`
-	CoverIds     []string  `json:"cover_ids"`
-	Summaries    []string  `json:"summaries"`
-	ReleaseDates []string  `json:"release_dates"`
-	CriticScores []float64 `json:"critic_scores"`
-	CriticCounts []int32   `json:"critic_counts"`
-	UserScores   []float64 `json:"user_scores"`
-	UserCounts   []int32   `json:"user_counts"`
+	IgdbID      int64        `json:"igdb_id"`
+	Url         string       `json:"url"`
+	CoverID     string       `json:"cover_id"`
+	Summary     string       `json:"summary"`
+	ReleasedOn  sql.NullTime `json:"released_on"`
+	CriticScore float64      `json:"critic_score"`
+	CriticCount int32        `json:"critic_count"`
+	UserScore   float64      `json:"user_score"`
+	UserCount   int32        `json:"user_count"`
+	GameID      int64        `json:"game_id"`
 }
 
-// A 0 and an empty text mean no value.
+// A 0 and an empty text mean no value. A game that is gone by now adds nothing.
 func (q *Queries) SaveGameDetails(ctx context.Context, arg SaveGameDetailsParams) error {
 	_, err := q.db.ExecContext(ctx, saveGameDetails,
-		pq.Array(arg.GameIds),
-		pq.Array(arg.IgdbIds),
-		pq.Array(arg.Urls),
-		pq.Array(arg.CoverIds),
-		pq.Array(arg.Summaries),
-		pq.Array(arg.ReleaseDates),
-		pq.Array(arg.CriticScores),
-		pq.Array(arg.CriticCounts),
-		pq.Array(arg.UserScores),
-		pq.Array(arg.UserCounts),
+		arg.IgdbID,
+		arg.Url,
+		arg.CoverID,
+		arg.Summary,
+		arg.ReleasedOn,
+		arg.CriticScore,
+		arg.CriticCount,
+		arg.UserScore,
+		arg.UserCount,
+		arg.GameID,
 	)
 	return err
 }
