@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useGameStore } from "../../../pkg/stores/game_store.ts";
 import { useToastStore } from "../../../pkg/stores/toast_store.ts";
 import EmptyShelf from "../components/EmptyShelf.vue";
+import LoadError from "../components/LoadError.vue";
 import ScoreMixChart from "../components/ScoreMixChart.vue";
 import ScoreTrendChart from "../components/ScoreTrendChart.vue";
 import StatTile from "../components/StatTile.vue";
@@ -19,6 +20,7 @@ const toastStore = useToastStore();
 
 const stats = ref<StatsResponse | null>(null);
 const loading = ref<boolean>(true);
+const failed = ref<boolean>(false);
 const year = ref<number | null>(null);
 
 const yearOptions = computed<number[]>(() => (stats.value?.years ?? []).map((item) => item.year).reverse());
@@ -30,11 +32,18 @@ const period = computed<string>(() => (year.value === null ? "All time" : String
 async function getData(): Promise<void> {
     try {
         stats.value = await gameStore.getStats();
+        failed.value = false;
     } catch (error) {
+        failed.value = true;
         toastStore.errorResponseToast(error);
     } finally {
         loading.value = false;
     }
+}
+
+async function retry(): Promise<void> {
+    loading.value = true;
+    await getData();
 }
 
 onMounted(getData);
@@ -59,6 +68,8 @@ onMounted(getData);
             <Skeleton v-for="tile in 4" :key="tile" height="7.5rem" border-radius="16px" />
             <Skeleton height="22rem" border-radius="16px" class="col-span-full" />
         </div>
+
+        <LoadError v-else-if="failed" @retry="retry" />
 
         <EmptyShelf v-else-if="!stats || !shown || stats.years.length === 0" />
 

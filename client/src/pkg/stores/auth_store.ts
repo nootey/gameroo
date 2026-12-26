@@ -52,9 +52,7 @@ export const useAuthStore = defineStore("auth", {
         },
 
         async getAuthUser(set = true) {
-            const response = await apiClient.get(`${this.apiPrefix}/me`, {
-                params: { withSecrets: true },
-            });
+            const response = await apiClient.get(`${this.apiPrefix}/me`);
 
             if (set) {
                 if (!response.data) {

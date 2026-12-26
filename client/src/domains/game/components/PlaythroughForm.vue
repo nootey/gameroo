@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRegle } from "@regle/core";
-import { maxLength, regex, required, withMessage } from "@regle/rules";
+import { maxLength, regex, required, withMessage, withParams } from "@regle/rules";
 import { useGameStore } from "../../../pkg/stores/game_store.ts";
 import { useToastStore } from "../../../pkg/stores/toast_store.ts";
 import { parseDay, PLATFORM_OPTIONS, STATUS_OPTIONS, toDay } from "../../../pkg/utils/game_view.ts";
@@ -27,12 +27,21 @@ const toastStore = useToastStore();
 
 const today = new Date();
 const loading = ref<boolean>(false);
+// The picker sends no update for text that it cannot use, and keeps the old date.
+const typedDateValid = ref<boolean>(true);
+const calendarOpen = ref<boolean>(false);
 const form = ref<RunForm>(props.run ? toForm(props.run) : newForm());
 
 const { r$ } = useRegle(form, {
     platform: { required },
     status: { required },
-    ended_on: { required },
+    ended_on: {
+        format: withMessage(
+            withParams((_value: unknown, valid: boolean) => valid, [typedDateValid]),
+            "Today or earlier, like 2024-03-15",
+        ),
+        required,
+    },
     score: { format: withMessage(regex(SCORE_FORMAT), "1 to 10, like 8.5") },
     label: { maxLength: maxLength(100) },
 });
@@ -57,6 +66,16 @@ function newForm(): RunForm {
         score: "",
         label: "",
     };
+}
+
+// The picker puts the old date back, so clear it to match the error. An open calendar would jump, so wait for it.
+function clearBadDate(): void {
+    if (!typedDateValid.value && !calendarOpen.value) form.value.ended_on = null;
+}
+
+function onCalendarHide(): void {
+    calendarOpen.value = false;
+    clearBadDate();
 }
 
 async function save(): Promise<void> {
@@ -114,7 +133,7 @@ async function save(): Promise<void> {
                     fluid
                 />
             </div>
-            <div class="flex min-w-0 flex-col gap-1">
+            <div class="flex min-w-0 flex-col gap-1" @input.capture="typedDateValid = false">
                 <ValidationError :is-required="true" :message="r$.ended_on.$errors[0]">
                     <label for="run-date">Date</label>
                 </ValidationError>
@@ -126,6 +145,10 @@ async function save(): Promise<void> {
                     show-icon
                     :disabled="loading"
                     fluid
+                    @update:model-value="typedDateValid = true"
+                    @show="calendarOpen = true"
+                    @hide="onCalendarHide"
+                    @blur="clearBadDate"
                 />
             </div>
             <div class="flex min-w-0 flex-col gap-1">

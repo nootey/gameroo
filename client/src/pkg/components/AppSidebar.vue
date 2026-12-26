@@ -4,6 +4,7 @@ import { storeToRefs } from "pinia";
 import { useConfirm } from "primevue/useconfirm";
 import { useAuthStore } from "../stores/auth_store.ts";
 import { useThemeStore } from "../stores/theme_store.ts";
+import { useToastStore } from "../stores/toast_store.ts";
 import BrandMark from "./BrandMark.vue";
 import type { MenuItem } from "primevue/menuitem";
 
@@ -20,6 +21,7 @@ const NAV_LINKS: NavLink[] = [
 
 const authStore = useAuthStore();
 const themeStore = useThemeStore();
+const toastStore = useToastStore();
 const { user } = storeToRefs(authStore);
 const confirm = useConfirm();
 
@@ -46,13 +48,21 @@ function toggleMenu(event: Event): void {
     menuRef.value?.toggle(event);
 }
 
+async function logout(): Promise<void> {
+    try {
+        await authStore.logoutUser();
+    } catch (error) {
+        toastStore.errorResponseToast(error);
+    }
+}
+
 function signOut(): void {
     confirm.require({
         header: "Sign out",
         message: "Do you want to sign out?",
         rejectProps: { label: "Cancel" },
         acceptProps: { label: "Sign out", severity: "danger" },
-        accept: () => authStore.logoutUser(),
+        accept: logout,
     });
 }
 </script>
