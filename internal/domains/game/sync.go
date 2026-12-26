@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"database/sql"
 	"gameroo/internal/database"
 	"gameroo/internal/igdb"
 	"time"
@@ -11,8 +12,7 @@ import (
 
 const (
 	syncInterval = 10 * time.Minute
-	// Results are saved after each batch, so a stop in the middle loses little.
-	syncBatch = 25
+	batchSize    = 25
 	// IGDB ratings go to 100 and the scores here go to 10.
 	ratingScale = 10
 )
@@ -54,47 +54,66 @@ func (s *DetailsSync) Run(ctx context.Context) error {
 	}
 }
 
-// Sync handles all games that are due.
+// Sync handles each game that is due once. A game that fails stays due for the next sync. When all games of a batch
+// fail, the cause is not one bad game, so it stops.
 func (s *DetailsSync) Sync(ctx context.Context) error {
+	lastID := int64(0)
 	for {
-		games, err := s.queries.ListGamesToSync(ctx, syncBatch)
+		games, err := s.queries.ListGamesToSync(ctx, database.ListGamesToSyncParams{AfterID: lastID, BatchSize: batchSize})
 		if err != nil {
 			return err
 		}
 		if len(games) == 0 {
 			return nil
 		}
+		lastID = games[len(games)-1].ID
 
-		details, err := s.findDetails(ctx, games)
-		if err != nil {
+		if err := s.syncBatch(ctx, games); err != nil {
 			return err
 		}
-		if err := s.queries.SaveGameDetails(ctx, details); err != nil {
-			return err
-		}
-		s.logger.Info("synced game details", zap.Int("games", len(games)))
 	}
 }
 
-func (s *DetailsSync) findDetails(ctx context.Context, games []database.ListGamesToSyncRow) (database.SaveGameDetailsParams, error) {
-	var params database.SaveGameDetailsParams
+func (s *DetailsSync) syncBatch(ctx context.Context, games []database.ListGamesToSyncRow) error {
+	known, knownErr := s.knownGames(ctx, games)
 
-	known, err := s.knownGames(ctx, games)
-	if err != nil {
-		return params, err
-	}
-
-	for _, game := range games {
-		match, ok := known[game.IgdbID.Int64]
-		if !ok {
-			match, err = s.search(ctx, igdb.Query{Name: game.Name, IsDLC: game.IsDlc, FirstPlayed: game.FirstPlayed})
-			if err != nil {
-				return params, err
-			}
+	var lastErr error
+	failed := 0
+	for i, game := range games {
+		var err error
+		if knownErr != nil {
+			// One bad game can fail the request for all, so ask for each one.
+			known, err = s.knownGames(ctx, games[i:i+1])
 		}
-		addDetails(&params, game.ID, match)
+		if err == nil {
+			err = s.syncGame(ctx, game, known)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			s.logger.Warn("skipped a game in the details sync", zap.Int64("game_id", game.ID), zap.Error(err))
+			lastErr = err
+			failed++
+		}
 	}
-	return params, nil
+	if failed == len(games) {
+		return lastErr
+	}
+	s.logger.Info("synced game details", zap.Int("games", len(games)-failed), zap.Int("skipped", failed))
+	return nil
+}
+
+func (s *DetailsSync) syncGame(ctx context.Context, game database.ListGamesToSyncRow, known map[int64]igdb.Game) error {
+	match, ok := known[game.IgdbID.Int64]
+	if !ok {
+		var err error
+		match, err = s.search(ctx, igdb.Query{Name: game.Name, IsDLC: game.IsDlc, FirstPlayed: game.FirstPlayed})
+		if err != nil {
+			return err
+		}
+	}
+	return s.queries.SaveGameDetails(ctx, toDetailsParams(game.ID, match))
 }
 
 // search returns an empty game when IGDB has no match.
@@ -134,20 +153,18 @@ func (s *DetailsSync) knownGames(ctx context.Context, games []database.ListGames
 	return known, nil
 }
 
-func addDetails(params *database.SaveGameDetailsParams, gameID int64, match igdb.Game) {
-	releaseDate := ""
-	if date := match.ReleaseDate(); !date.IsZero() {
-		releaseDate = date.Format(time.DateOnly)
+func toDetailsParams(gameID int64, match igdb.Game) database.SaveGameDetailsParams {
+	releaseDate := match.ReleaseDate()
+	return database.SaveGameDetailsParams{
+		GameID:      gameID,
+		IgdbID:      match.ID,
+		Url:         match.URL,
+		CoverID:     match.Cover.ImageID,
+		Summary:     match.Summary,
+		ReleasedOn:  sql.NullTime{Time: releaseDate, Valid: !releaseDate.IsZero()},
+		CriticScore: match.AggregatedRating / ratingScale,
+		CriticCount: match.AggregatedRatingCount,
+		UserScore:   match.Rating / ratingScale,
+		UserCount:   match.RatingCount,
 	}
-
-	params.GameIds = append(params.GameIds, gameID)
-	params.IgdbIds = append(params.IgdbIds, match.ID)
-	params.Urls = append(params.Urls, match.URL)
-	params.CoverIds = append(params.CoverIds, match.Cover.ImageID)
-	params.Summaries = append(params.Summaries, match.Summary)
-	params.ReleaseDates = append(params.ReleaseDates, releaseDate)
-	params.CriticScores = append(params.CriticScores, match.AggregatedRating/ratingScale)
-	params.CriticCounts = append(params.CriticCounts, match.AggregatedRatingCount)
-	params.UserScores = append(params.UserScores, match.Rating/ratingScale)
-	params.UserCounts = append(params.UserCounts, match.RatingCount)
 }

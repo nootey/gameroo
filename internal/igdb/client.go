@@ -56,6 +56,11 @@ type Cover struct {
 	ImageID string `json:"image_id"`
 }
 
+type tokenResponse struct {
+	AccessToken string `json:"access_token"`
+	ExpiresIn   int    `json:"expires_in"`
+}
+
 // ReleaseDate returns the zero time when the date is not known.
 func (g Game) ReleaseDate() time.Time {
 	if g.FirstReleaseDate == 0 {
@@ -131,10 +136,7 @@ func (c *Client) authenticate(ctx context.Context) error {
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	var token struct {
-		AccessToken string `json:"access_token"`
-		ExpiresIn   int    `json:"expires_in"`
-	}
+	var token tokenResponse
 	if err := c.do(req, &token); err != nil {
 		return fmt.Errorf("twitch login: %w", err)
 	}

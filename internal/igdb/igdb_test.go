@@ -109,6 +109,18 @@ func TestBestMatch(t *testing.T) {
 		{ID: 22, Name: "Hades II", FirstReleaseDate: date(2025), RatingCount: 180},
 		{ID: 23, Name: "Final Fantasy VII Remake Intergrade", Type: igdb.TypeBundle, RatingCount: 120},
 		{ID: 24, Name: "Cyberpunk 2077", RatingCount: 1700},
+		{ID: 25, Name: "Mega Man 10", FirstReleaseDate: date(2010), RatingCount: 90},
+		{ID: 26, Name: "Mega Man X2", FirstReleaseDate: date(1994), RatingCount: 200},
+		{ID: 27, Name: "Unreal Tournament", FirstReleaseDate: date(1999), RatingCount: 300},
+		{ID: 28, Name: "Unreal Tournament 2004", FirstReleaseDate: date(2004), RatingCount: 250},
+		{ID: 29, Name: "Football Manager 2020", FirstReleaseDate: date(2019), RatingCount: 30},
+		{ID: 30, Name: "Football Manager 2021", FirstReleaseDate: date(2020), RatingCount: 40},
+		{ID: 31, Name: "Doom", FirstReleaseDate: date(1993), RatingCount: 900},
+		{ID: 32, Name: "Doom", FirstReleaseDate: date(2016), RatingCount: 1500},
+		{ID: 33, Name: "Final Fantasy VII", FirstReleaseDate: date(1997), RatingCount: 1500},
+		{ID: 34, Name: "Final Fantasy X", FirstReleaseDate: date(2001), RatingCount: 1100},
+		{ID: 35, Name: "Mega Man Zero X", FirstReleaseDate: date(2003), RatingCount: 80},
+		{ID: 36, Name: "Mega Man Zero 10", FirstReleaseDate: date(2005), RatingCount: 10},
 	}
 	tests := []struct {
 		name   string
@@ -139,6 +151,24 @@ func TestBestMatch(t *testing.T) {
 		{"Hades 2", false, 2015, 0},
 		{"Final Fantasy VII Remake Intergrade", false, 2022, 23},
 		{"Cyberpunk 2077", false, 2022, 24},
+		{"Mega Man X", false, 2022, 0},
+		{"Mega Man 10", false, 2022, 25},
+		{"Mega Man Zero X", false, 2022, 35},
+		{"Mega Man Zero 10", false, 2022, 36},
+		{"Unreal Tournament 2004", false, 2022, 28},
+		{"Unreal Tournament", false, 2022, 27},
+		{"Unreal Tournament (1999)", false, 2022, 27},
+		{"Football Manager 2020", false, 2019, 29},
+		{"Football Manager 2020", false, 2022, 29},
+		{"Football Manager", false, 2022, 0},
+		{"Doom (2016)", false, 2022, 32},
+		{"Doom 2016", false, 2022, 32},
+		{"Doom (1993)", false, 2022, 31},
+		{"Final Fantasy 7", false, 2022, 33},
+		{"Final Fantasy VII", false, 2022, 33},
+		{"Final Fantasy X", false, 2022, 34},
+		{"Final Fantasy 10", false, 2022, 34},
+		{"Final Fantasy", false, 2022, 0},
 		{"!!!", false, 2022, 0},
 	}
 	for _, test := range tests {
@@ -159,6 +189,8 @@ func TestSearchTerms(t *testing.T) {
 	assert.Equal(t, []string{"Dead Space"}, igdb.Query{Name: "Dead Space (2008)"}.SearchTerms())
 	assert.Equal(t, []string{"Mass Effect 2"}, igdb.Query{Name: "Mass Effect 2 (Legendary Edition)"}.SearchTerms())
 	assert.Equal(t, []string{"Resident Evil 4"}, igdb.Query{Name: "Resident Evil 4 Remake"}.SearchTerms())
+	assert.Equal(t, []string{"Unreal Tournament 2004", "Unreal Tournament"}, igdb.Query{Name: "Unreal Tournament 2004"}.SearchTerms())
+	assert.Equal(t, []string{"Final Fantasy 10", "Final Fantasy X"}, igdb.Query{Name: "Final Fantasy 10"}.SearchTerms())
 	assert.Equal(t, []string{"9 Kings"}, igdb.Query{Name: "9Kings"}.SearchTerms())
 	assert.Equal(t, []string{"Control - The Foundation", "The Foundation"},
 		igdb.Query{Name: "Control - The Foundation", IsDLC: true}.SearchTerms())

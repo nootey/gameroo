@@ -15,7 +15,11 @@ import (
 	"unicode/utf8"
 )
 
-const historyVersion = 1
+const (
+	historyVersion = 1
+	// The local date can be ahead of UTC by this much, so "tomorrow" can be valid.
+	maxTimeZone = 14 * time.Hour
+)
 
 var (
 	errGameNotFound        = apperr.New(apperr.KindNotFound, "game not found")
@@ -257,7 +261,7 @@ func (s *GameService) UpdateGame(ctx context.Context, userID, gameID int64, req 
 		if name == current.Name && parentID == current.ParentID {
 			return nil
 		}
-		return q.DeleteGameDetails(ctx, gameID)
+		return q.DeleteGameDetails(ctx, []int64{gameID})
 	})
 	if utils.IsUniqueViolation(err) {
 		return errNameTaken
@@ -304,17 +308,12 @@ func (s *GameService) CreatePlaythrough(ctx context.Context, userID, gameID int6
 		return err
 	}
 
-	added, err := s.queries.CreatePlaythrough(ctx, database.CreatePlaythroughParams{
-		GameID: gameID, UserID: userID, Platform: run.Platform, Status: run.Status,
-		EndedOn: run.EndedOn, Score: run.Score, Label: run.Label,
+	return s.changeRuns(ctx, gameID, errGameNotFound, func(q *database.Queries) (int64, error) {
+		return q.CreatePlaythrough(ctx, database.CreatePlaythroughParams{
+			GameID: gameID, UserID: userID, Platform: run.Platform, Status: run.Status,
+			EndedOn: run.EndedOn, Score: run.Score, Label: run.Label,
+		})
 	})
-	if err != nil {
-		return err
-	}
-	if added == 0 {
-		return errGameNotFound
-	}
-	return nil
 }
 
 func (s *GameService) UpdatePlaythrough(ctx context.Context, userID, playthroughID int64, req PlaythroughRequest) error {
@@ -323,26 +322,71 @@ func (s *GameService) UpdatePlaythrough(ctx context.Context, userID, playthrough
 		return err
 	}
 	params.ID, params.UserID = playthroughID, userID
-
-	updated, err := s.queries.UpdatePlaythrough(ctx, params)
+	gameID, err := s.findGameOfRun(ctx, userID, playthroughID)
 	if err != nil {
 		return err
 	}
-	if updated == 0 {
-		return errPlaythroughNotFound
-	}
-	return nil
+
+	return s.changeRuns(ctx, gameID, errPlaythroughNotFound, func(q *database.Queries) (int64, error) {
+		return q.UpdatePlaythrough(ctx, params)
+	})
 }
 
 func (s *GameService) DeletePlaythrough(ctx context.Context, userID, playthroughID int64) error {
-	deleted, err := s.queries.DeletePlaythrough(ctx, database.DeletePlaythroughParams{ID: playthroughID, UserID: userID})
+	gameID, err := s.findGameOfRun(ctx, userID, playthroughID)
 	if err != nil {
 		return err
 	}
-	if deleted == 0 {
-		return errPlaythroughNotFound
+
+	return s.changeRuns(ctx, gameID, errPlaythroughNotFound, func(q *database.Queries) (int64, error) {
+		return q.DeletePlaythrough(ctx, database.DeletePlaythroughParams{ID: playthroughID, UserID: userID})
+	})
+}
+
+func (s *GameService) findGameOfRun(ctx context.Context, userID, playthroughID int64) (int64, error) {
+	gameID, err := s.queries.GetPlaythroughGame(ctx, database.GetPlaythroughGameParams{ID: playthroughID, UserID: userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, errPlaythroughNotFound
 	}
-	return nil
+	return gameID, err
+}
+
+// changeRuns drops the IGDB details when the first day of play changes, because it picks between versions with the same
+// name. A change of no rows gives the notFound error.
+func (s *GameService) changeRuns(
+	ctx context.Context, gameID int64, notFound error, change func(q *database.Queries) (int64, error),
+) error {
+	before, err := s.queries.ListGameRuns(ctx, gameID)
+	if err != nil {
+		return err
+	}
+
+	return utils.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.queries.WithTx(tx)
+		changed, err := change(q)
+		if err != nil {
+			return err
+		}
+		if changed == 0 {
+			return notFound
+		}
+		after, err := q.ListGameRuns(ctx, gameID)
+		if err != nil {
+			return err
+		}
+		if firstPlayed(before).Equal(firstPlayed(after)) {
+			return nil
+		}
+		return q.DeleteGameDetails(ctx, []int64{gameID})
+	})
+}
+
+// firstPlayed takes runs with the oldest first. It returns the zero time when there are none.
+func firstPlayed(runs []database.ListGameRunsRow) time.Time {
+	if len(runs) == 0 {
+		return time.Time{}
+	}
+	return runs[0].EndedOn
 }
 
 // toRunParams checks the request and returns its values, with no IDs.
@@ -508,7 +552,8 @@ func (s *GameService) ImportHistory(ctx context.Context, userID int64, history *
 		}
 		result.Playthroughs = int(added)
 		result.SkippedPlaythroughs = skipped
-		return nil
+		// New runs can change the first day of play.
+		return q.DeleteGameDetails(ctx, params.GameIds)
 	})
 	if err != nil {
 		return nil, err
@@ -602,20 +647,22 @@ func validateHistory(history *History) error {
 	}
 
 	typeByKey := make(map[string]Type, len(history.Games))
-	names := make(map[string]bool, len(history.Games))
+	names := make(map[string]struct{}, len(history.Games))
 	for _, g := range history.Games {
 		name := strings.ToLower(g.Name)
 		if g.Key == "" || g.Name == "" {
 			return fmt.Errorf("game %q has no key or no name", g.Key+g.Name)
 		}
-		if _, ok := typeByKey[g.Key]; ok || names[name] {
+		_, sameKey := typeByKey[g.Key]
+		_, sameName := names[name]
+		if sameKey || sameName {
 			return fmt.Errorf("game %q is in the file twice", g.Name)
 		}
 		typeByKey[g.Key] = g.Type
-		names[name] = true
+		names[name] = struct{}{}
 	}
 
-	playthroughs := make(map[string]bool)
+	playthroughs := make(map[string]struct{})
 	for _, g := range history.Games {
 		switch g.Type {
 		case TypeGame:
@@ -630,10 +677,10 @@ func validateHistory(history *History) error {
 			return fmt.Errorf("game %q has an unknown type %q", g.Name, g.Type)
 		}
 		for _, p := range g.Playthroughs {
-			if p.ID == "" || playthroughs[p.ID] {
+			if _, ok := playthroughs[p.ID]; ok || p.ID == "" {
 				return fmt.Errorf("game %q has a playthrough with a missing or repeated id %q", g.Name, p.ID)
 			}
-			playthroughs[p.ID] = true
+			playthroughs[p.ID] = struct{}{}
 			if err := validatePlaythrough(p); err != nil {
 				return fmt.Errorf("game %q: %w", g.Name, err)
 			}
@@ -649,8 +696,12 @@ func validatePlaythrough(p HistoryPlaythrough) error {
 	if !p.Status.Valid() {
 		return fmt.Errorf("unknown status %q", p.Status)
 	}
-	if _, err := time.Parse(time.DateOnly, p.Date); err != nil {
+	date, err := time.Parse(time.DateOnly, p.Date)
+	if err != nil {
 		return fmt.Errorf("bad date %q", p.Date)
+	}
+	if date.After(time.Now().Add(maxTimeZone)) {
+		return fmt.Errorf("date %q is in the future", p.Date)
 	}
 	if p.Score != nil {
 		if *p.Score < minScore || *p.Score > maxScore {

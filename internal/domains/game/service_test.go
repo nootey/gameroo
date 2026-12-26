@@ -13,6 +13,7 @@ import (
 	"gameroo/tests/integration"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
@@ -101,6 +102,7 @@ func (s *GameServiceTestSuite) TestImportHistory_InvalidFileAddsNothing() {
 		"platform":           func(h *game.History) { h.Games[1].Playthroughs[0].Platform = "xbox" },
 		"status":             func(h *game.History) { h.Games[1].Playthroughs[0].Status = "done" },
 		"date":               func(h *game.History) { h.Games[1].Playthroughs[0].Date = "2024-02-30" },
+		"future date":        func(h *game.History) { h.Games[1].Playthroughs[0].Date = futureDate() },
 		"score":              func(h *game.History) { h.Games[1].Playthroughs[0].Score = &score },
 	}
 	for name, change := range tests {
@@ -271,13 +273,112 @@ func (s *GameServiceTestSuite) TestDetailsSync() {
 func (s *GameServiceTestSuite) TestDetailsSync_ErrorKeepsGamesDue() {
 	s.importHistory(s.seedUser("test@example.com"), history())
 	client := mocks.NewMockIGDBInterface(s.T())
-	client.EXPECT().SearchGames(mock.Anything, mock.Anything).Return(nil, errors.New("down")).Once()
+	client.EXPECT().SearchGames(mock.Anything, mock.Anything).Return(nil, errors.New("down")).Twice()
 
 	s.Require().Error(game.NewDetailsSync(s.TC.Queries, client, zap.NewNop()).Sync(s.Ctx))
 
-	due, err := s.TC.Queries.ListGamesToSync(s.Ctx, 10)
+	due, err := s.TC.Queries.ListGamesToSync(s.Ctx, database.ListGamesToSyncParams{BatchSize: 10})
 	s.Require().NoError(err)
 	s.Len(due, 2)
+}
+
+func (s *GameServiceTestSuite) TestDetailsSync_SkipsBadGames() {
+	userID := s.seedUser("test@example.com")
+	// More than one batch, so the last game is behind the bad ones.
+	for i := range 30 {
+		s.createGame(userID, fmt.Sprintf("Filler %d!", i), nil)
+	}
+	knownID := s.createGame(userID, "Known", nil)
+	_, err := s.TC.DB.ExecContext(s.Ctx,
+		`INSERT INTO game_details (game_id, igdb_id, synced_at) VALUES ($1, 5, NOW() - INTERVAL '2 days')`, knownID)
+	s.Require().NoError(err)
+	hadesID := s.createGame(userID, "Hades", nil)
+	client := mocks.NewMockIGDBInterface(s.T())
+	client.EXPECT().SearchGames(mock.Anything, "Filler 0!").Return(nil, errors.New("bad name")).Once()
+	client.EXPECT().SearchGames(mock.Anything, "Filler 1!").
+		Return([]igdb.Game{{ID: 1, Name: "Filler 1", Summary: "bad \x00 text"}}, nil).Once()
+	client.EXPECT().GamesByID(mock.Anything, []int64{5}).Return(nil, errors.New("bad answer")).Twice()
+	client.EXPECT().SearchGames(mock.Anything, "Hades").
+		Return([]igdb.Game{{ID: 7, Name: "Hades", Cover: igdb.Cover{ImageID: "co7"}}}, nil).Once()
+	client.EXPECT().SearchGames(mock.Anything, mock.Anything).Return(nil, nil)
+
+	s.Require().NoError(game.NewDetailsSync(s.TC.Queries, client, zap.NewNop()).Sync(s.Ctx))
+
+	s.NotNil(s.getGame(userID, hadesID).CoverURL)
+	due, err := s.TC.Queries.ListGamesToSync(s.Ctx, database.ListGamesToSyncParams{BatchSize: 10})
+	s.Require().NoError(err)
+	names := make([]string, len(due))
+	for i, row := range due {
+		names[i] = row.Name
+	}
+	s.Equal([]string{"Filler 0!", "Filler 1!", "Known"}, names)
+}
+
+func (s *GameServiceTestSuite) TestDetailsSync_OlderRunChangesTheMatch() {
+	userID := s.seedUser("test@example.com")
+	gameID := s.createGame(userID, "Resident Evil 4", nil)
+	client := mocks.NewMockIGDBInterface(s.T())
+	client.EXPECT().SearchGames(mock.Anything, "Resident Evil 4").Return([]igdb.Game{
+		{ID: 1, Name: "Resident Evil 4", FirstReleaseDate: 1105401600, RatingCount: 1700},
+		{ID: 2, Name: "Resident Evil 4", FirstReleaseDate: 1679616000, RatingCount: 700, Type: igdb.TypeRemake},
+	}, nil).Twice()
+	sync := game.NewDetailsSync(s.TC.Queries, client, zap.NewNop())
+	s.Require().NoError(sync.Sync(s.Ctx))
+	s.Equal("2023-03-24", *s.getGame(userID, gameID).ReleasedOn)
+	run := runRequest()
+	run.EndedOn = "2010-01-01"
+
+	s.Require().NoError(s.TC.Services.GameService.CreatePlaythrough(s.Ctx, userID, gameID, run))
+	s.Require().NoError(sync.Sync(s.Ctx))
+
+	s.Equal("2005-01-11", *s.getGame(userID, gameID).ReleasedOn)
+}
+
+func (s *GameServiceTestSuite) TestPlaythroughs_FirstDateDropsDetails() {
+	userID := s.seedUser("test@example.com")
+	gameID := s.createGame(userID, "Hades", nil)
+	service := s.TC.Services.GameService
+	first, second := runRequest(), runRequest()
+	second.EndedOn = "2026-02-01"
+	s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, gameID, first))
+
+	s.saveDetails(gameID)
+	s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, gameID, second))
+	runs := s.getGame(userID, gameID).Runs
+	first.Label, second.EndedOn = "Heat 16", "2026-03-01"
+	s.Require().NoError(service.UpdatePlaythrough(s.Ctx, userID, runs[0].ID, first))
+	s.Require().NoError(service.UpdatePlaythrough(s.Ctx, userID, runs[1].ID, second))
+	s.NotNil(s.getGame(userID, gameID).CoverURL, "the first date is the same, so the details stay")
+
+	first.EndedOn = "2025-01-01"
+	s.Require().NoError(service.UpdatePlaythrough(s.Ctx, userID, runs[0].ID, first))
+	s.Nil(s.getGame(userID, gameID).CoverURL)
+
+	s.saveDetails(gameID)
+	s.Require().NoError(service.DeletePlaythrough(s.Ctx, userID, runs[0].ID))
+	s.Nil(s.getGame(userID, gameID).CoverURL)
+}
+
+func (s *GameServiceTestSuite) TestImportHistory_NewRunsDropDetails() {
+	userID := s.seedUser("test@example.com")
+	gameID := s.createGame(userID, "Elden Ring", nil)
+	s.saveDetails(gameID)
+
+	s.importHistory(userID, history())
+	s.Nil(s.getGame(userID, gameID).CoverURL)
+
+	s.saveDetails(gameID)
+	s.importHistory(userID, history())
+	s.NotNil(s.getGame(userID, gameID).CoverURL, "nothing is new, so the details stay")
+}
+
+func (s *GameServiceTestSuite) TestPlaythroughs_TomorrowAheadOfUTC() {
+	userID := s.seedUser("test@example.com")
+	gameID := s.createGame(userID, "Hades", nil)
+	req := runRequest()
+	req.EndedOn = time.Now().UTC().Add(14 * time.Hour).Format(time.DateOnly)
+
+	s.Require().NoError(s.TC.Services.GameService.CreatePlaythrough(s.Ctx, userID, gameID, req))
 }
 
 func (s *GameServiceTestSuite) TestCreateGame() {
@@ -405,6 +506,7 @@ func (s *GameServiceTestSuite) TestPlaythroughs_Invalid() {
 		"platform": func(r *game.PlaythroughRequest) { r.Platform = "xbox" },
 		"status":   func(r *game.PlaythroughRequest) { r.Status = "" },
 		"date":     func(r *game.PlaythroughRequest) { r.EndedOn = "2026-02-30" },
+		"future":   func(r *game.PlaythroughRequest) { r.EndedOn = futureDate() },
 		"score":    func(r *game.PlaythroughRequest) { r.Score = &low },
 		"decimals": func(r *game.PlaythroughRequest) { r.Score = &long },
 		"label":    func(r *game.PlaythroughRequest) { r.Label = strings.Repeat("a", 101) },
@@ -418,6 +520,11 @@ func (s *GameServiceTestSuite) TestPlaythroughs_Invalid() {
 			s.requireKind(apperr.KindValidation, s.TC.Services.GameService.UpdatePlaythrough(s.Ctx, userID, 1, req))
 		})
 	}
+}
+
+// The date is too late in all time zones.
+func futureDate() string {
+	return time.Now().UTC().AddDate(0, 0, 2).Format(time.DateOnly)
 }
 
 func runRequest() game.PlaythroughRequest {
