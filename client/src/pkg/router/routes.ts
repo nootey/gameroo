@@ -1,12 +1,5 @@
 import type { RouteRecordRaw } from "vue-router";
-import NotFound from "../../domains/index/NotFound.vue";
-import Dashboard from "../../domains/game/pages/Dashboard.vue";
-import Shelf from "../../domains/game/pages/Shelf.vue";
 import Login from "../../domains/auth/pages/Login.vue";
-import SignUp from "../../domains/auth/pages/SignUp.vue";
-import ForgotPassword from "../../domains/auth/pages/ForgotPassword.vue";
-import ResetPassword from "../../domains/auth/pages/ResetPassword.vue";
-import ConfirmEmail from "../../domains/auth/pages/ConfirmEmail.vue";
 
 declare module "vue-router" {
     interface RouteMeta {
@@ -26,13 +19,13 @@ const routes: RouteRecordRaw[] = [
         path: "/",
         name: "dashboard",
         meta: { title: "Dashboard", requiresAuth: true },
-        component: Dashboard,
+        component: () => import("../../domains/game/pages/Dashboard.vue"),
     },
     {
         path: "/shelf",
         name: "shelf",
         meta: { title: "Shelf", requiresAuth: true },
-        component: Shelf,
+        component: () => import("../../domains/game/pages/Shelf.vue"),
     },
     {
         path: "/login",
@@ -44,30 +37,30 @@ const routes: RouteRecordRaw[] = [
         path: "/signup",
         name: "sign.up",
         meta: { title: "Sign up", guestOnly: true, requiresSignup: true, hideNavigation: true },
-        component: SignUp,
+        component: () => import("../../domains/auth/pages/SignUp.vue"),
     },
     {
         path: "/forgot-password",
         name: "forgot.password",
         meta: { title: "Forgot password", guestOnly: true, hideNavigation: true },
-        component: ForgotPassword,
+        component: () => import("../../domains/auth/pages/ForgotPassword.vue"),
     },
     {
         path: "/reset-password",
         name: "reset.password",
         meta: { title: "Reset password", hideNavigation: true },
-        component: ResetPassword,
+        component: () => import("../../domains/auth/pages/ResetPassword.vue"),
     },
     {
         path: "/confirm-email",
         name: "confirm.email",
         meta: { title: "Confirm email", hideNavigation: true },
-        component: ConfirmEmail,
+        component: () => import("../../domains/auth/pages/ConfirmEmail.vue"),
     },
     {
         path: "/:pathMatch(.*)*",
         name: "NotFound",
-        component: NotFound,
+        component: () => import("../../domains/index/NotFound.vue"),
         meta: { title: "Not found" },
     },
 ];
