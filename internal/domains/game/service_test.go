@@ -522,6 +522,77 @@ func (s *GameServiceTestSuite) TestPlaythroughs_Invalid() {
 	}
 }
 
+func (s *GameServiceTestSuite) TestDemoRuns() {
+	userID := s.seedUser("test@example.com")
+	gameID := s.createGame(userID, "Hades", nil)
+	service := s.TC.Services.GameService
+	demo, dropped, full := runRequest(), runRequest(), runRequest()
+	seven := 7.0
+	demo.IsDemo, demo.Score = true, &seven
+	dropped.IsDemo, dropped.Status, dropped.EndedOn, dropped.Score = true, game.StatusDropped, "2026-01-02", nil
+	full.EndedOn = "2026-01-03"
+	for _, req := range []game.PlaythroughRequest{demo, dropped, full} {
+		s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, gameID, req))
+	}
+
+	runs := s.getGame(userID, gameID).Runs
+	s.Require().Len(runs, 3)
+	s.Equal([]bool{true, true, false}, []bool{runs[0].IsDemo, runs[1].IsDemo, runs[2].IsDemo})
+	list, err := service.ListPlaythroughs(s.Ctx, userID)
+	s.Require().NoError(err)
+	s.Equal([]bool{false, true, true}, []bool{list[0].IsDemo, list[1].IsDemo, list[2].IsDemo})
+
+	stats, err := service.GetStats(s.Ctx, userID)
+	s.Require().NoError(err)
+	average := 8.0
+	s.Equal(game.Stats{
+		Played: 2, Games: 1, Demos: 1, Unfinished: 1, AverageScore: &average,
+		CompletionRate: 2.0 / 3, BailRate: 1.0 / 3, Scores: [10]int{6: 1, 8: 1},
+	}, stats.Total)
+
+	demo.IsDemo = false
+	s.Require().NoError(service.UpdatePlaythrough(s.Ctx, userID, runs[0].ID, demo))
+	s.False(s.getGame(userID, gameID).Runs[0].IsDemo)
+}
+
+func (s *GameServiceTestSuite) TestDemoRuns_Invalid() {
+	userID := s.seedUser("test@example.com")
+	baseID := s.createGame(userID, "Hades", nil)
+	dlcID := s.createGame(userID, "Hades DLC", &baseID)
+	service := s.TC.Services.GameService
+	s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, baseID, runRequest()))
+	s.Require().NoError(service.CreatePlaythrough(s.Ctx, userID, dlcID, runRequest()))
+	runID := s.getGame(userID, baseID).Runs[0].ID
+	dlcRunID := s.getGame(userID, dlcID).Runs[0].ID
+	demo := runRequest()
+	demo.IsDemo = true
+
+	for _, status := range []game.Status{game.StatusReplayed, game.StatusPaused} {
+		s.Run(string(status), func() {
+			req := demo
+			req.Status = status
+			s.requireKind(apperr.KindValidation, service.CreatePlaythrough(s.Ctx, userID, baseID, req))
+			s.requireKind(apperr.KindValidation, service.UpdatePlaythrough(s.Ctx, userID, runID, req))
+		})
+	}
+	s.requireKind(apperr.KindValidation, service.CreatePlaythrough(s.Ctx, userID, dlcID, demo))
+	s.requireKind(apperr.KindValidation, service.UpdatePlaythrough(s.Ctx, userID, dlcRunID, demo))
+	s.requireKind(apperr.KindNotFound, service.CreatePlaythrough(s.Ctx, s.seedUser("other@example.com"), baseID, demo))
+}
+
+func (s *GameServiceTestSuite) TestUpdateGame_WithDemoRunsIsNoDLC() {
+	userID := s.seedUser("test@example.com")
+	baseID := s.createGame(userID, "Hades", nil)
+	gameID := s.createGame(userID, "Celeste", nil)
+	demo := runRequest()
+	demo.IsDemo = true
+	s.Require().NoError(s.TC.Services.GameService.CreatePlaythrough(s.Ctx, userID, gameID, demo))
+
+	err := s.TC.Services.GameService.UpdateGame(s.Ctx, userID, gameID, game.GameRequest{Name: "Celeste", ParentID: &baseID})
+
+	s.requireKind(apperr.KindValidation, err)
+}
+
 // The date is too late in all time zones.
 func futureDate() string {
 	return time.Now().UTC().AddDate(0, 0, 2).Format(time.DateOnly)

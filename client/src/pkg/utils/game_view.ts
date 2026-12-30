@@ -23,6 +23,9 @@ export const PLATFORM_LABELS: Record<Platform, string> = { pc: "PC", ps: "PlaySt
 export const STATUS_OPTIONS = toOptions<PlaythroughStatus>(
     Object.entries(STATUS_VIEWS).map(([value, view]) => [value as PlaythroughStatus, view.label]),
 );
+export const DEMO_STATUS_OPTIONS = STATUS_OPTIONS.filter(
+    (option) => option.value === "completed" || option.value === "dropped",
+);
 export const PLATFORM_OPTIONS = toOptions<Platform>(Object.entries(PLATFORM_LABELS) as [Platform, string][]);
 // One option covers all its decimals: 8 is 8.0 to 8.9.
 export const SCORE_OPTIONS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];

@@ -10,6 +10,7 @@ import (
 	"gameroo/internal/igdb"
 	"gameroo/internal/utils"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,6 +29,9 @@ var (
 	errHasDLCs             = apperr.New(apperr.KindConflict, "this game has DLCs, delete them first")
 	errBaseWithDLCs        = apperr.New(apperr.KindValidation, "this game has DLCs, so it cannot be a DLC")
 	errInvalidBaseGame     = apperr.New(apperr.KindValidation, "the base game must be one of your games and not a DLC")
+	errBaseWithDemos       = apperr.New(apperr.KindValidation, "this game has demo runs, so it cannot be a DLC")
+	errDemoOfDLC           = apperr.New(apperr.KindValidation, "a DLC cannot have a demo run")
+	errDemoStatus          = apperr.New(apperr.KindValidation, "a demo run must be completed or dropped")
 )
 
 type GameServiceInterface interface {
@@ -81,6 +85,7 @@ func toPlaythrough(row database.ListPlaythroughsRow) Playthrough {
 		Platform: Platform(row.Platform),
 		Status:   Status(row.Status),
 		EndedOn:  row.EndedOn.Format(time.DateOnly),
+		IsDemo:   row.IsDemo,
 	}
 	if row.ParentName.Valid {
 		p.ParentName = &row.ParentName.String
@@ -166,6 +171,7 @@ func toRuns(rows []database.ListGameRunsRow) (runs []Run, lastScore *float64) {
 			Platform: Platform(row.Platform),
 			Status:   Status(row.Status),
 			EndedOn:  row.EndedOn.Format(time.DateOnly),
+			IsDemo:   row.IsDemo,
 		}
 		if row.Label.Valid {
 			run.Label = &row.Label.String
@@ -250,6 +256,13 @@ func (s *GameService) UpdateGame(ctx context.Context, userID, gameID int64, req 
 		if len(dlcs) > 0 {
 			return errBaseWithDLCs
 		}
+		runs, err := s.queries.ListGameRuns(ctx, gameID)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(runs, func(run database.ListGameRunsRow) bool { return run.IsDemo }) {
+			return errBaseWithDemos
+		}
 	}
 
 	err = utils.InTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -307,11 +320,14 @@ func (s *GameService) CreatePlaythrough(ctx context.Context, userID, gameID int6
 	if err != nil {
 		return err
 	}
+	if err := s.checkDemo(ctx, userID, gameID, req); err != nil {
+		return err
+	}
 
 	return s.changeRuns(ctx, gameID, errGameNotFound, func(q *database.Queries) (int64, error) {
 		return q.CreatePlaythrough(ctx, database.CreatePlaythroughParams{
 			GameID: gameID, UserID: userID, Platform: run.Platform, Status: run.Status,
-			EndedOn: run.EndedOn, Score: run.Score, Label: run.Label,
+			EndedOn: run.EndedOn, Score: run.Score, Label: run.Label, IsDemo: run.IsDemo,
 		})
 	})
 }
@@ -324,6 +340,9 @@ func (s *GameService) UpdatePlaythrough(ctx context.Context, userID, playthrough
 	params.ID, params.UserID = playthroughID, userID
 	gameID, err := s.findGameOfRun(ctx, userID, playthroughID)
 	if err != nil {
+		return err
+	}
+	if err := s.checkDemo(ctx, userID, gameID, req); err != nil {
 		return err
 	}
 
@@ -341,6 +360,24 @@ func (s *GameService) DeletePlaythrough(ctx context.Context, userID, playthrough
 	return s.changeRuns(ctx, gameID, errPlaythroughNotFound, func(q *database.Queries) (int64, error) {
 		return q.DeletePlaythrough(ctx, database.DeletePlaythroughParams{ID: playthroughID, UserID: userID})
 	})
+}
+
+// checkDemo stops a demo run of a DLC.
+func (s *GameService) checkDemo(ctx context.Context, userID, gameID int64, req PlaythroughRequest) error {
+	if !req.IsDemo {
+		return nil
+	}
+	game, err := s.queries.GetGame(ctx, database.GetGameParams{ID: gameID, UserID: userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return errGameNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if game.ParentID.Valid {
+		return errDemoOfDLC
+	}
+	return nil
 }
 
 func (s *GameService) findGameOfRun(ctx context.Context, userID, playthroughID int64) (int64, error) {
@@ -397,6 +434,9 @@ func toRunParams(req PlaythroughRequest) (database.UpdatePlaythroughParams, erro
 	if err := validatePlaythrough(run); err != nil {
 		return params, apperr.New(apperr.KindValidation, err.Error())
 	}
+	if req.IsDemo && !req.Status.ValidForDemo() {
+		return params, errDemoStatus
+	}
 	label := strings.TrimSpace(req.Label)
 	if utf8.RuneCountInString(label) > maxLabelLength {
 		return params, apperr.New(apperr.KindValidation, fmt.Sprintf("the note must have at most %d characters", maxLabelLength))
@@ -409,6 +449,7 @@ func toRunParams(req PlaythroughRequest) (database.UpdatePlaythroughParams, erro
 	params.Platform = string(req.Platform)
 	params.Status = string(req.Status)
 	params.EndedOn = date
+	params.IsDemo = req.IsDemo
 	params.Label = sql.NullString{String: label, Valid: label != ""}
 	if req.Score != nil {
 		params.Score = sql.NullFloat64{Float64: *req.Score, Valid: true}
@@ -460,6 +501,8 @@ func addCount(stats *Stats, row database.CountPlaythroughsRow) {
 		return
 	case status == StatusReplayed:
 		stats.Replays += total
+	case row.IsDemo:
+		stats.Demos += total
 	case row.IsDlc:
 		stats.DLCs += total
 	default:

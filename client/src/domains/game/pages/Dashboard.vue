@@ -78,7 +78,7 @@ onMounted(getData);
                 <StatTile
                     label="Played"
                     :value="shown.played"
-                    :detail="`${shown.games} games, ${shown.dlcs} DLCs, ${shown.replays} replays`"
+                    :detail="`${shown.games} games, ${shown.dlcs} DLCs, ${shown.demos} demos, ${shown.replays} replays`"
                     sprite="joystick"
                     :format="COUNT"
                 />

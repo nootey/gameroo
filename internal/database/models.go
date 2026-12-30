@@ -51,6 +51,7 @@ type Playthrough struct {
 	ImportID  sql.NullString  `json:"import_id"`
 	CreatedAt time.Time       `json:"created_at"`
 	UpdatedAt time.Time       `json:"updated_at"`
+	IsDemo    bool            `json:"is_demo"`
 }
 
 type Role struct {

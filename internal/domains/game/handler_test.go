@@ -74,7 +74,7 @@ func (suite *GameHandlerTestSuite) TestListPlaythroughs() {
 
 	suite.Equal(http.StatusOK, w.Code)
 	suite.JSONEq(`[{"id":1,"game_id":2,"name":"Shadow of the Erdtree","parent_name":"Elden Ring","platform":"pc",
-		"status":"completed","ended_on":"2024-07-01","score":9.5,"label":null,"cover_url":null}]`, w.Body.String())
+		"status":"completed","ended_on":"2024-07-01","score":9.5,"label":null,"is_demo":false,"cover_url":null}]`, w.Body.String())
 }
 
 func (suite *GameHandlerTestSuite) TestGetStats() {
@@ -85,7 +85,7 @@ func (suite *GameHandlerTestSuite) TestGetStats() {
 	w := suite.get("/games/stats")
 
 	suite.Equal(http.StatusOK, w.Code)
-	fields := `"played":1,"games":1,"dlcs":0,"replays":0,"unfinished":0,"average_score":null,"completion_rate":1,
+	fields := `"played":1,"games":1,"dlcs":0,"demos":0,"replays":0,"unfinished":0,"average_score":null,"completion_rate":1,
 		"bail_rate":0,"scores":[0,0,0,0,0,0,0,0,0,1]`
 	suite.JSONEq(`{"total":{`+fields+`},"years":[{"year":2024,`+fields+`}]}`, w.Body.String())
 }
@@ -151,9 +151,9 @@ func (suite *GameHandlerTestSuite) TestUpdateAndDeleteGame() {
 
 func (suite *GameHandlerTestSuite) TestWritePlaythroughs() {
 	score := 8.5
-	body := `{"platform":"pc","status":"completed","ended_on":"2026-01-01","score":8.5,"label":"Coop"}`
+	body := `{"platform":"pc","status":"completed","ended_on":"2026-01-01","score":8.5,"label":"Coop","is_demo":true}`
 	req := game.PlaythroughRequest{
-		Platform: game.PlatformPC, Status: game.StatusCompleted, EndedOn: "2026-01-01", Score: &score, Label: "Coop",
+		Platform: game.PlatformPC, Status: game.StatusCompleted, EndedOn: "2026-01-01", Score: &score, Label: "Coop", IsDemo: true,
 	}
 	suite.mockService.EXPECT().CreatePlaythrough(mock.Anything, testUserID, int64(7), req).Return(nil).Once()
 	suite.mockService.EXPECT().UpdatePlaythrough(mock.Anything, testUserID, int64(3), req).Return(nil).Once()

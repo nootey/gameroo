@@ -16,19 +16,21 @@ import (
 const countPlaythroughs = `-- name: CountPlaythroughs :many
 SELECT EXTRACT(YEAR FROM p.ended_on)::int AS year,
        (g.parent_id IS NOT NULL)::bool AS is_dlc,
+       p.is_demo,
        p.status,
        p.score,
        COUNT(*)::int AS total
 FROM playthroughs p
 JOIN games g ON g.id = p.game_id
 WHERE g.user_id = $1
-GROUP BY 1, 2, 3, 4
+GROUP BY 1, 2, 3, 4, 5
 ORDER BY 1
 `
 
 type CountPlaythroughsRow struct {
 	Year   int32           `json:"year"`
 	IsDlc  bool            `json:"is_dlc"`
+	IsDemo bool            `json:"is_demo"`
 	Status string          `json:"status"`
 	Score  sql.NullFloat64 `json:"score"`
 	Total  int32           `json:"total"`
@@ -47,6 +49,7 @@ func (q *Queries) CountPlaythroughs(ctx context.Context, userID int64) ([]CountP
 		if err := rows.Scan(
 			&i.Year,
 			&i.IsDlc,
+			&i.IsDemo,
 			&i.Status,
 			&i.Score,
 			&i.Total,
@@ -165,10 +168,11 @@ func (q *Queries) CreateGames(ctx context.Context, arg CreateGamesParams) ([]Cre
 }
 
 const createPlaythrough = `-- name: CreatePlaythrough :execrows
-INSERT INTO playthroughs (game_id, platform, status, ended_on, score, label)
-SELECT g.id, $1, $2, $3, $4, $5
+INSERT INTO playthroughs (game_id, platform, status, ended_on, score, label, is_demo)
+SELECT g.id, $1, $2, $3, $4, $5,
+       $6
 FROM games g
-WHERE g.id = $6 AND g.user_id = $7
+WHERE g.id = $7 AND g.user_id = $8
 `
 
 type CreatePlaythroughParams struct {
@@ -177,6 +181,7 @@ type CreatePlaythroughParams struct {
 	EndedOn  time.Time       `json:"ended_on"`
 	Score    sql.NullFloat64 `json:"score"`
 	Label    sql.NullString  `json:"label"`
+	IsDemo   bool            `json:"is_demo"`
 	GameID   int64           `json:"game_id"`
 	UserID   int64           `json:"user_id"`
 }
@@ -188,6 +193,7 @@ func (q *Queries) CreatePlaythrough(ctx context.Context, arg CreatePlaythroughPa
 		arg.EndedOn,
 		arg.Score,
 		arg.Label,
+		arg.IsDemo,
 		arg.GameID,
 		arg.UserID,
 	)
@@ -422,7 +428,7 @@ func (q *Queries) ListGameNames(ctx context.Context, userID int64) ([]ListGameNa
 }
 
 const listGameRuns = `-- name: ListGameRuns :many
-SELECT id, platform, status, ended_on, score, label
+SELECT id, platform, status, ended_on, score, label, is_demo
 FROM playthroughs
 WHERE game_id = $1
 ORDER BY ended_on, id
@@ -435,6 +441,7 @@ type ListGameRunsRow struct {
 	EndedOn  time.Time       `json:"ended_on"`
 	Score    sql.NullFloat64 `json:"score"`
 	Label    sql.NullString  `json:"label"`
+	IsDemo   bool            `json:"is_demo"`
 }
 
 func (q *Queries) ListGameRuns(ctx context.Context, gameID int64) ([]ListGameRunsRow, error) {
@@ -453,6 +460,7 @@ func (q *Queries) ListGameRuns(ctx context.Context, gameID int64) ([]ListGameRun
 			&i.EndedOn,
 			&i.Score,
 			&i.Label,
+			&i.IsDemo,
 		); err != nil {
 			return nil, err
 		}
@@ -591,7 +599,7 @@ func (q *Queries) ListImportedPlaythroughs(ctx context.Context, userID int64) ([
 
 const listPlaythroughs = `-- name: ListPlaythroughs :many
 SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label,
-       d.cover_id
+       p.is_demo, d.cover_id
 FROM playthroughs p
 JOIN games g ON g.id = p.game_id
 LEFT JOIN games parent ON parent.id = g.parent_id
@@ -610,6 +618,7 @@ type ListPlaythroughsRow struct {
 	EndedOn    time.Time       `json:"ended_on"`
 	Score      sql.NullFloat64 `json:"score"`
 	Label      sql.NullString  `json:"label"`
+	IsDemo     bool            `json:"is_demo"`
 	CoverID    sql.NullString  `json:"cover_id"`
 }
 
@@ -632,6 +641,7 @@ func (q *Queries) ListPlaythroughs(ctx context.Context, userID int64) ([]ListPla
 			&i.EndedOn,
 			&i.Score,
 			&i.Label,
+			&i.IsDemo,
 			&i.CoverID,
 		); err != nil {
 			return nil, err
@@ -725,9 +735,9 @@ func (q *Queries) UpdateGame(ctx context.Context, arg UpdateGameParams) error {
 const updatePlaythrough = `-- name: UpdatePlaythrough :execrows
 UPDATE playthroughs p
 SET platform = $1, status = $2, ended_on = $3,
-    score = $4, label = $5, updated_at = NOW()
+    score = $4, label = $5, is_demo = $6, updated_at = NOW()
 FROM games g
-WHERE p.id = $6 AND g.id = p.game_id AND g.user_id = $7
+WHERE p.id = $7 AND g.id = p.game_id AND g.user_id = $8
 `
 
 type UpdatePlaythroughParams struct {
@@ -736,6 +746,7 @@ type UpdatePlaythroughParams struct {
 	EndedOn  time.Time       `json:"ended_on"`
 	Score    sql.NullFloat64 `json:"score"`
 	Label    sql.NullString  `json:"label"`
+	IsDemo   bool            `json:"is_demo"`
 	ID       int64           `json:"id"`
 	UserID   int64           `json:"user_id"`
 }
@@ -747,6 +758,7 @@ func (q *Queries) UpdatePlaythrough(ctx context.Context, arg UpdatePlaythroughPa
 		arg.EndedOn,
 		arg.Score,
 		arg.Label,
+		arg.IsDemo,
 		arg.ID,
 		arg.UserID,
 	)

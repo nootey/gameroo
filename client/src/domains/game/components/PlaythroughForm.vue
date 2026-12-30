@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRegle } from "@regle/core";
 import { maxLength, regex, required, withMessage, withParams } from "@regle/rules";
 import { useGameStore } from "../../../pkg/stores/game_store.ts";
 import { useToastStore } from "../../../pkg/stores/toast_store.ts";
-import { parseDay, PLATFORM_OPTIONS, STATUS_OPTIONS, toDay } from "../../../pkg/utils/game_view.ts";
+import {
+    DEMO_STATUS_OPTIONS,
+    parseDay,
+    PLATFORM_OPTIONS,
+    STATUS_OPTIONS,
+    toDay,
+} from "../../../pkg/utils/game_view.ts";
 import ValidationError from "../../../pkg/components/ValidationError.vue";
 import type { GameDetails, Platform, PlaythroughRequest, PlaythroughStatus, Run } from "../models.ts";
 
@@ -17,6 +23,7 @@ interface RunForm {
     ended_on: Date | null;
     score: string;
     label: string;
+    is_demo: boolean;
 }
 
 const props = defineProps<{ game: GameDetails; run: Run | null }>();
@@ -31,6 +38,8 @@ const loading = ref<boolean>(false);
 const typedDateValid = ref<boolean>(true);
 const calendarOpen = ref<boolean>(false);
 const form = ref<RunForm>(props.run ? toForm(props.run) : newForm());
+
+const statusOptions = computed(() => (form.value.is_demo ? DEMO_STATUS_OPTIONS : STATUS_OPTIONS));
 
 const { r$ } = useRegle(form, {
     platform: { required },
@@ -53,18 +62,22 @@ function toForm(run: Run): RunForm {
         ended_on: parseDay(run.ended_on),
         score: run.score?.toFixed(1) ?? "",
         label: run.label ?? "",
+        is_demo: run.is_demo,
     };
 }
 
 // A game that was finished before is most likely a replay, on the same platform.
 function newForm(): RunForm {
-    const finished = props.game.runs.some((run) => run.status === "completed" || run.status === "replayed");
+    const finished = props.game.runs.some(
+        (run) => !run.is_demo && (run.status === "completed" || run.status === "replayed"),
+    );
     return {
         platform: props.game.runs.at(-1)?.platform ?? "pc",
         status: finished ? "replayed" : "completed",
         ended_on: today,
         score: "",
         label: "",
+        is_demo: false,
     };
 }
 
@@ -77,6 +90,10 @@ function onCalendarHide(): void {
     calendarOpen.value = false;
     clearBadDate();
 }
+
+watch(statusOptions, (options) => {
+    if (!options.some((option) => option.value === form.value.status)) form.value.status = "completed";
+});
 
 async function save(): Promise<void> {
     await r$.$validate();
@@ -126,7 +143,7 @@ async function save(): Promise<void> {
                 <Select
                     v-model="form.status"
                     input-id="run-status"
-                    :options="STATUS_OPTIONS"
+                    :options="statusOptions"
                     option-label="label"
                     option-value="value"
                     :disabled="loading"
@@ -171,6 +188,14 @@ async function save(): Promise<void> {
                 <label for="run-label">Note</label>
             </ValidationError>
             <InputText id="run-label" v-model="form.label" :disabled="loading" fluid />
+        </div>
+
+        <div v-if="!game.parent" class="flex items-center justify-between gap-3">
+            <label for="run-demo" class="flex flex-col">
+                Demo
+                <small class="text-fg-muted">You played the demo, not the full game.</small>
+            </label>
+            <ToggleSwitch v-model="form.is_demo" input-id="run-demo" :disabled="loading" />
         </div>
 
         <div class="flex justify-end gap-2">
