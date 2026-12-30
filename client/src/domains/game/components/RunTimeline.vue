@@ -32,7 +32,7 @@ function changeView(change: number): ChangeView {
 
 function detailOf(run: Run): string {
     const gap = run.days_since_last === null ? null : `${formatGap(run.days_since_last)} after the last run`;
-    return [PLATFORM_LABELS[run.platform], run.label, gap].filter(Boolean).join(" · ");
+    return [run.is_demo && "Demo", PLATFORM_LABELS[run.platform], run.label, gap].filter(Boolean).join(" · ");
 }
 </script>
 

@@ -24,6 +24,7 @@ const baseGames = computed<Game[]>(() =>
     games.value.filter((game) => game.parent_id === null && game.id !== props.game?.id),
 );
 const hasDLCs = computed<boolean>(() => Boolean(props.game?.dlcs.length));
+const hasDemos = computed<boolean>(() => Boolean(props.game?.runs.some((run) => run.is_demo)));
 
 const { r$ } = useRegle(form, {
     name: { required, maxLength: maxLength(255) },
@@ -81,10 +82,11 @@ onMounted(getGames);
                 filter
                 show-clear
                 placeholder="Not a DLC"
-                :disabled="loading || hasDLCs"
+                :disabled="loading || hasDLCs || hasDemos"
                 fluid
             />
             <small v-if="hasDLCs" class="text-fg-muted">This game has DLCs, so it cannot be a DLC.</small>
+            <small v-else-if="hasDemos" class="text-fg-muted">This game has demo runs, so it cannot be a DLC.</small>
         </div>
 
         <Button type="submit" label="Save" :loading="loading" class="self-end" />

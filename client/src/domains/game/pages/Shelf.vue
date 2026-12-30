@@ -34,6 +34,7 @@ interface Filters {
 const TYPE_OPTIONS = toOptions<GameType>([
     ["game", "Games"],
     ["dlc", "DLCs"],
+    ["demo", "Demos"],
 ]);
 
 const route = useRoute();
@@ -96,11 +97,14 @@ function yearOf(item: Playthrough): string {
 }
 
 function typeOf(item: Playthrough): GameType {
+    if (item.is_demo) return "demo";
     return item.parent_name === null ? "game" : "dlc";
 }
 
 function detailOf(item: Playthrough): string {
-    return [item.parent_name && `DLC of ${item.parent_name}`, item.label].filter(Boolean).join(" · ");
+    return [item.is_demo && "Demo", item.parent_name && `DLC of ${item.parent_name}`, item.label]
+        .filter(Boolean)
+        .join(" · ");
 }
 
 async function getData(): Promise<void> {

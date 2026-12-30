@@ -8,6 +8,7 @@ import type { ChartOptions, Plugin, ScriptableContext } from "chart.js";
 export interface ChartColors {
     games: string;
     dlcs: string;
+    demos: string;
     replays: string;
     panel: string;
     text: string;
@@ -31,6 +32,7 @@ export function useChartColors(): ComputedRef<ChartColors> {
         return {
             games: read("--chart-games"),
             dlcs: read("--chart-dlcs"),
+            demos: read("--chart-demos"),
             replays: read("--chart-replays"),
             panel: read("--surface-panel"),
             text: read("--text-strong"),

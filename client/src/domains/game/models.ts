@@ -1,6 +1,6 @@
 export type Platform = "pc" | "ps";
 export type PlaythroughStatus = "completed" | "replayed" | "paused" | "dropped";
-export type GameType = "game" | "dlc";
+export type GameType = "game" | "dlc" | "demo";
 
 // parent_name is set when the game is a DLC.
 export interface Playthrough {
@@ -13,6 +13,7 @@ export interface Playthrough {
     ended_on: string;
     score: number | null;
     label: string | null;
+    is_demo: boolean;
     cover_url: string | null;
 }
 
@@ -33,6 +34,7 @@ export interface PlaythroughRequest {
     ended_on: string;
     score: number | null;
     label: string;
+    is_demo: boolean;
 }
 
 export interface GameRef {
@@ -53,6 +55,7 @@ export interface Run {
     ended_on: string;
     score: number | null;
     label: string | null;
+    is_demo: boolean;
     score_change: number | null;
     days_since_last: number | null;
 }
@@ -78,6 +81,7 @@ export interface Stats {
     played: number;
     games: number;
     dlcs: number;
+    demos: number;
     replays: number;
     unfinished: number;
     average_score: number | null;

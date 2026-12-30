@@ -37,6 +37,11 @@ func (s Status) Valid() bool {
 	return false
 }
 
+// ValidForDemo reports whether a run of a demo can have this status.
+func (s Status) ValidForDemo() bool {
+	return s == StatusCompleted || s == StatusDropped
+}
+
 const (
 	minScore = 1
 	maxScore = 10
@@ -57,12 +62,14 @@ type CreateGameResponse struct {
 }
 
 // PlaythroughRequest adds or changes a run. The score and the label are optional. A score has at most one decimal.
+// A run of a demo is completed or dropped, and its game is not a DLC.
 type PlaythroughRequest struct {
 	Platform Platform `json:"platform"`
 	Status   Status   `json:"status"`
 	EndedOn  string   `json:"ended_on"`
 	Score    *float64 `json:"score"`
 	Label    string   `json:"label"`
+	IsDemo   bool     `json:"is_demo"`
 }
 
 // Game is a game or a DLC in the list of all games. It can have no runs.
@@ -113,14 +120,17 @@ type Playthrough struct {
 	EndedOn    string   `json:"ended_on"`
 	Score      *float64 `json:"score"`
 	Label      *string  `json:"label"`
+	IsDemo     bool     `json:"is_demo"`
 	CoverURL   *string  `json:"cover_url"`
 }
 
-// Stats sums up a set of playthroughs. Played is games, DLCs and replays. The average and Scores cover only those.
+// Stats sums up a set of playthroughs. Played is games, DLCs, demos and replays. The average and
+// Scores cover only those.
 type Stats struct {
 	Played         int           `json:"played"`
 	Games          int           `json:"games"`
 	DLCs           int           `json:"dlcs"`
+	Demos          int           `json:"demos"`
 	Replays        int           `json:"replays"`
 	Unfinished     int           `json:"unfinished"`
 	AverageScore   *float64      `json:"average_score"`
@@ -173,6 +183,7 @@ type Run struct {
 	EndedOn       string   `json:"ended_on"`
 	Score         *float64 `json:"score"`
 	Label         *string  `json:"label"`
+	IsDemo        bool     `json:"is_demo"`
 	ScoreChange   *float64 `json:"score_change"`
 	DaysSinceLast *int     `json:"days_since_last"`
 }

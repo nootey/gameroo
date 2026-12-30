@@ -14,6 +14,7 @@ const data = computed<ChartData<"bar">>(() => {
     const series = [
         { label: "Games", color: colors.value.games, data: props.years.map((item) => item.games) },
         { label: "DLCs", color: colors.value.dlcs, data: props.years.map((item) => item.dlcs) },
+        { label: "Demos", color: colors.value.demos, data: props.years.map((item) => item.demos) },
         { label: "Replays", color: colors.value.replays, data: props.years.map((item) => item.replays) },
     ];
     return markRaw({
@@ -109,7 +110,10 @@ watch(year, () => chartRef.value?.refresh());
         :data="data"
         :options="options"
         :plugins="plugins"
-        :canvas-props="{ role: 'img', 'aria-label': 'Games, DLCs and replays per year. The table has the numbers.' }"
+        :canvas-props="{
+            role: 'img',
+            'aria-label': 'Games, DLCs, demos and replays per year. The table has the numbers.',
+        }"
         class="h-72"
     />
 </template>

@@ -19,6 +19,7 @@ const PERCENT = new Intl.NumberFormat(undefined, { style: "percent", maximumFrac
         <Column field="played" header="Played" sortable />
         <Column field="games" header="Games" sortable />
         <Column field="dlcs" header="DLCs" sortable />
+        <Column field="demos" header="Demos" sortable />
         <Column field="replays" header="Replays" sortable />
         <Column field="average_score" header="Average" sortable>
             <template #body="{ data }">{{ (data as YearStats).average_score?.toFixed(2) ?? "–" }}</template>

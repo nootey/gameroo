@@ -57,8 +57,9 @@ FROM (
 ) r;
 
 -- name: CreatePlaythrough :execrows
-INSERT INTO playthroughs (game_id, platform, status, ended_on, score, label)
-SELECT g.id, sqlc.arg('platform'), sqlc.arg('status'), sqlc.arg('ended_on'), sqlc.narg('score'), sqlc.narg('label')
+INSERT INTO playthroughs (game_id, platform, status, ended_on, score, label, is_demo)
+SELECT g.id, sqlc.arg('platform'), sqlc.arg('status'), sqlc.arg('ended_on'), sqlc.narg('score'), sqlc.narg('label'),
+       sqlc.arg('is_demo')
 FROM games g
 WHERE g.id = sqlc.arg('game_id') AND g.user_id = sqlc.arg('user_id');
 
@@ -70,7 +71,7 @@ WHERE p.id = $1 AND g.user_id = $2;
 -- name: UpdatePlaythrough :execrows
 UPDATE playthroughs p
 SET platform = sqlc.arg('platform'), status = sqlc.arg('status'), ended_on = sqlc.arg('ended_on'),
-    score = sqlc.narg('score'), label = sqlc.narg('label'), updated_at = NOW()
+    score = sqlc.narg('score'), label = sqlc.narg('label'), is_demo = sqlc.arg('is_demo'), updated_at = NOW()
 FROM games g
 WHERE p.id = sqlc.arg('id') AND g.id = p.game_id AND g.user_id = sqlc.arg('user_id');
 
@@ -81,7 +82,7 @@ WHERE p.id = sqlc.arg('id') AND g.id = p.game_id AND g.user_id = sqlc.arg('user_
 
 -- name: ListPlaythroughs :many
 SELECT p.id, p.game_id, g.name, parent.name AS parent_name, p.platform, p.status, p.ended_on, p.score, p.label,
-       d.cover_id
+       p.is_demo, d.cover_id
 FROM playthroughs p
 JOIN games g ON g.id = p.game_id
 LEFT JOIN games parent ON parent.id = g.parent_id
@@ -93,13 +94,14 @@ ORDER BY p.ended_on DESC, p.id DESC;
 -- One row for each mix of year, type, status and score.
 SELECT EXTRACT(YEAR FROM p.ended_on)::int AS year,
        (g.parent_id IS NOT NULL)::bool AS is_dlc,
+       p.is_demo,
        p.status,
        p.score,
        COUNT(*)::int AS total
 FROM playthroughs p
 JOIN games g ON g.id = p.game_id
 WHERE g.user_id = $1
-GROUP BY 1, 2, 3, 4
+GROUP BY 1, 2, 3, 4, 5
 ORDER BY 1;
 
 -- name: GetGame :one
@@ -113,7 +115,7 @@ LEFT JOIN game_details d ON d.game_id = g.id
 WHERE g.id = $1 AND g.user_id = $2;
 
 -- name: ListGameRuns :many
-SELECT id, platform, status, ended_on, score, label
+SELECT id, platform, status, ended_on, score, label, is_demo
 FROM playthroughs
 WHERE game_id = $1
 ORDER BY ended_on, id;
